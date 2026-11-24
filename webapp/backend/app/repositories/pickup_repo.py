@@ -7,6 +7,7 @@ from app.schemas.pickup import PickupSlipSchema, PickupItemSchema, PickupDetailR
 logger = logging.getLogger("app.repositories.pickup")
 
 _CHUNK_SIZE = 500
+_IN_CHUNK_SIZE = 2000
 
 
 class PickupRepository:
@@ -48,68 +49,92 @@ class PickupRepository:
             where_clauses.append("h.Ngay_Ct <= ?")
             params.append(ngay_ct2.strip())
 
-        # Exclude slips whose header Stt is already linked as Stt_PX in VP_2014.dbo.CtBH0
-        where_clauses.append(f"""
-            NOT EXISTS (
-                SELECT 1 FROM {self.vp_db}.dbo.CtBH0 vp WITH (NOLOCK)
-                WHERE vp.Stt_PX = h.Stt
-            )
-        """)
-
         where_sql = " AND ".join(where_clauses)
         safe_limit = max(1, min(int(limit or 500), 1000))
 
-        # Paginate/cap headers first, then aggregate CtBH0 via CROSS APPLY (avoids GROUP BY on wide nvarchar + UDFs)
-        sql = f"""
-            WITH ReadyHeaders AS (
-                SELECT TOP ({safe_limit})
-                    h.Stt, h.So_Ct, h.Ngay_Ct, h.Ma_Dt, h.Dia_Chi, h.Ma_Xe, h.Ma_Ct
-                FROM {self.kh_db}.dbo.CtBH h WITH (NOLOCK)
-                WHERE {where_sql}
-                  AND EXISTS (SELECT 1 FROM {self.kh_db}.dbo.CtBH0 d0 WITH (NOLOCK) WHERE d0.Stt = h.Stt)
-                ORDER BY h.Ngay_Ct DESC, h.So_Ct DESC
-            )
-            SELECT
-                h.Stt, h.So_Ct, h.Ngay_Ct, h.Ma_Dt,
-                {self.fn_uni}(h.Dia_Chi) AS Dia_Chi,
-                h.Ma_Xe,
-                {self.fn_uni}(c.Ten_Dt) AS Ten_Dt,
-                agg.total_items,
-                agg.total_so_tam,
-                agg.total_so_luong9,
-                h.Ma_Ct
-            FROM ReadyHeaders h
-            LEFT JOIN {self.sys_db}.dbo.DmDt c WITH (NOLOCK) ON c.Ma_Dt = h.Ma_Dt
-            CROSS APPLY (
-                SELECT
-                    COUNT(1) AS total_items,
-                    ISNULL(SUM(d.So_Tam), 0) AS total_so_tam,
-                    ISNULL(SUM(d.So_Luong9), 0) AS total_so_luong9
-                FROM {self.kh_db}.dbo.CtBH0 d WITH (NOLOCK)
-                WHERE d.Stt = h.Stt
-            ) agg
+        # 3-step READ-ONLY pipeline (không tạo thêm index SQL):
+        # 1) Lấy danh sách ứng viên Stt từ KH_2014 (không gọi scalar UDF, không JOIN/CROSS APPLY, không quét sang VP_2014).
+        # 2) Đối chiếu 1 lần song song (UDF-free) sang VP_2014.dbo.CtBH0.Stt_PX IN (...) để loại phiếu đã lập hóa đơn.
+        # 3) Chỉ chạy DmDt + CROSS APPLY + fn_TCVNToUnicode trên tập phiếu thực sự chưa lấy (<= safe_limit).
+        candidate_sql = f"""
+            SELECT h.Stt
+            FROM {self.kh_db}.dbo.CtBH h WITH (NOLOCK)
+            WHERE {where_sql}
+              AND EXISTS (SELECT 1 FROM {self.kh_db}.dbo.CtBH0 d0 WITH (NOLOCK) WHERE d0.Stt = h.Stt)
             ORDER BY h.Ngay_Ct DESC, h.So_Ct DESC
         """
 
         results: List[PickupSlipSchema] = []
         try:
             with get_db_cursor(self.kh_db) as cur:
-                cur.execute(sql, params)
-                rows = cur.fetchall()
-                for r in rows:
-                    results.append(PickupSlipSchema(
-                        stt=(r[0] or "").strip(),
-                        so_ct=(r[1] or "").strip(),
-                        ngay_ct=r[2].strftime("%Y-%m-%d") if r[2] else "",
-                        ma_dt=(r[3] or "").strip(),
-                        dia_chi=(r[4] or "").strip(),
-                        ma_xe=(r[5] or "").strip(),
-                        ten_dt=(r[6] or "").strip(),
-                        total_items=int(r[7] or 0),
-                        total_so_tam=float(r[8] or 0.0),
-                        total_so_luong9=float(r[9] or 0.0),
-                        ma_ct=(r[10] or "X1").strip(),
-                    ))
+                cur.execute(candidate_sql, params)
+                candidate_stts = [
+                    str(r[0]).strip()
+                    for r in (cur.fetchall() or [])
+                    if r and r[0] and str(r[0]).strip()
+                ]
+                if not candidate_stts:
+                    return results
+
+                picked_stts = set()
+                for i in range(0, len(candidate_stts), _IN_CHUNK_SIZE):
+                    chunk = candidate_stts[i:i + _IN_CHUNK_SIZE]
+                    ph = ",".join(["?"] * len(chunk))
+                    cur.execute(
+                        f"SELECT DISTINCT RTRIM(vp.Stt_PX) "
+                        f"FROM {self.vp_db}.dbo.CtBH0 vp WITH (NOLOCK) "
+                        f"WHERE vp.Stt_PX IN ({ph})",
+                        chunk,
+                    )
+                    for r in cur.fetchall() or []:
+                        if r and r[0]:
+                            picked_stts.add(str(r[0]).strip())
+
+                ready_stts = [s for s in candidate_stts if s not in picked_stts][:safe_limit]
+                if not ready_stts:
+                    return results
+
+                for i in range(0, len(ready_stts), _IN_CHUNK_SIZE):
+                    chunk = ready_stts[i:i + _IN_CHUNK_SIZE]
+                    ph = ",".join(["?"] * len(chunk))
+                    detail_sql = f"""
+                        SELECT
+                            h.Stt, h.So_Ct, h.Ngay_Ct, h.Ma_Dt,
+                            {self.fn_uni}(h.Dia_Chi) AS Dia_Chi,
+                            h.Ma_Xe,
+                            {self.fn_uni}(c.Ten_Dt) AS Ten_Dt,
+                            agg.total_items,
+                            agg.total_so_tam,
+                            agg.total_so_luong9,
+                            h.Ma_Ct
+                        FROM {self.kh_db}.dbo.CtBH h WITH (NOLOCK)
+                        LEFT JOIN {self.sys_db}.dbo.DmDt c WITH (NOLOCK) ON c.Ma_Dt = h.Ma_Dt
+                        CROSS APPLY (
+                            SELECT
+                                COUNT(1) AS total_items,
+                                ISNULL(SUM(d.So_Tam), 0) AS total_so_tam,
+                                ISNULL(SUM(d.So_Luong9), 0) AS total_so_luong9
+                            FROM {self.kh_db}.dbo.CtBH0 d WITH (NOLOCK)
+                            WHERE d.Stt = h.Stt
+                        ) agg
+                        WHERE h.Stt IN ({ph})
+                        ORDER BY h.Ngay_Ct DESC, h.So_Ct DESC
+                    """
+                    cur.execute(detail_sql, chunk)
+                    for r in cur.fetchall() or []:
+                        results.append(PickupSlipSchema(
+                            stt=(r[0] or "").strip(),
+                            so_ct=(r[1] or "").strip(),
+                            ngay_ct=r[2].strftime("%Y-%m-%d") if r[2] else "",
+                            ma_dt=(r[3] or "").strip(),
+                            dia_chi=(r[4] or "").strip(),
+                            ma_xe=(r[5] or "").strip(),
+                            ten_dt=(r[6] or "").strip(),
+                            total_items=int(r[7] or 0),
+                            total_so_tam=float(r[8] or 0.0),
+                            total_so_luong9=float(r[9] or 0.0),
+                            ma_ct=(r[10] or "X1").strip(),
+                        ))
         except Exception as e:
             logger.error(f"Error querying pickup slips from {self.kh_db}: {e}")
 

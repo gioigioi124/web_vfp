@@ -276,10 +276,8 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
     setActiveRowIndex,
   });
 
-  // Bảo vệ mất dữ liệu (Dirty tracking + bản nháp localStorage + xác nhận khi thoát)
+  // Bảo vệ mất dữ liệu (Dirty tracking + bản nháp localStorage)
   const tenDtEditedRef = useRef<boolean>(false);
-  const [showDiscardDialog, setShowDiscardDialog] = useState<boolean>(false);
-  const discardDialogRef = useRef<HTMLDivElement | null>(null);
 
   const {
     pendingDraft,
@@ -318,29 +316,11 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
   const beforeCalcFocusRef = useRef<HTMLElement | null>(null);
   useModalLock(!!debtDialog, debtDialogRef);
   useModalLock(showAccountPicker, accountPickerRef);
-  useModalLock(showDiscardDialog, discardDialogRef);
 
   const requestClose = useCallback(() => {
-    if (isEditable && isDirty && !saving) {
-      setShowDiscardDialog(true);
-      return;
-    }
+    clearDraft();
     onBack();
-  }, [isEditable, isDirty, saving, onBack]);
-
-  // Phím tắt Esc trong modal xác nhận bỏ thay đổi
-  useEffect(() => {
-    if (!showDiscardDialog) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        setShowDiscardDialog(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [showDiscardDialog]);
+  }, [clearDraft, onBack]);
 
   useEffect(() => {
     if (!showAccountPicker) return;
@@ -1362,6 +1342,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
           posted: false,
           printed: voucher?.printed ?? false,
           user_name: payload.user_name || CURRENT_USER,
+          picked_up: isCreate ? false : Boolean(voucher?.picked_up),
           items: normalizedItems.map((it) => ({ ...it, stt: savedStt })),
         };
         onSaveSuccess(savedStt, savedVoucher);
@@ -1540,6 +1521,9 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
         isEdit={isEdit}
         isDirty={isDirty}
         isDifferentCreator={isDifferentCreator}
+        isAccountingConfirmed={Boolean(
+          isWarehouse && !isCreate && voucher?.picked_up,
+        )}
         hasVoucher={Boolean(voucher)}
         voucherCreator={voucherCreator}
         voucherStt={voucher?.stt}
@@ -1744,20 +1728,6 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
       <VoucherFormModals
         items={items}
         activeRowIndex={activeRowIndex}
-        saving={saving}
-        isDifferentCreator={isDifferentCreator}
-        showDiscardDialog={showDiscardDialog}
-        discardDialogRef={discardDialogRef}
-        onCancelDiscard={() => setShowDiscardDialog(false)}
-        onConfirmDiscard={() => {
-          clearDraft();
-          setShowDiscardDialog(false);
-          onBack();
-        }}
-        onSaveAndClose={() => {
-          setShowDiscardDialog(false);
-          void handleSave(false);
-        }}
         debtDialog={debtDialog}
         debtDialogRef={debtDialogRef}
         onCloseDebtDialog={closeDebtDialog}

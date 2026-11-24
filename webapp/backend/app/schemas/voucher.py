@@ -96,6 +96,8 @@ class VoucherHeaderSchema(BaseModel):
     posted: Optional[bool] = True
     printed: Optional[bool] = False
     user_name: Optional[str] = ""
+    # True when a warehouse slip (KH_2014) has been picked up into VP_2014.dbo.CtBH0 (Stt_PX = Stt)
+    picked_up: Optional[bool] = False
 
     # Extra joined display fields
     ten_dt: Optional[str] = ""

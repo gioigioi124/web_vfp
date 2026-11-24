@@ -173,11 +173,14 @@ def calculate_voucher(req: CalcRequest):
 def get_voucher_detail(
     stt: str,
     db_mode: Optional[str] = Query("sales", description="Chế độ CSDL: 'sales' (VP_2014) hoặc 'warehouse' (KH_2014)"),
+    include_picked_up: bool = Query(True, description="Kiểm tra trạng thái kế toán đã lấy phiếu kho (Stt_PX) hay chưa"),
 ):
     """
     Chi tiết 1 chứng từ bán hàng (VP_2014) hoặc phiếu xuất kho (KH_2014).
     """
-    voucher = voucher_service.get_voucher(stt, db_mode=db_mode or "sales")
+    voucher = voucher_service.get_voucher(
+        stt, db_mode=db_mode or "sales", include_picked_up=include_picked_up
+    )
     if not voucher:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

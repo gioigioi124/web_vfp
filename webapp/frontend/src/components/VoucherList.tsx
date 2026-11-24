@@ -173,6 +173,7 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
   const hasAlignedRef = useRef<boolean>(false);
   const prevAlignedSttRef = useRef<string | null>(null);
   const userSelectedSttRef = useRef<string | null>(null);
+  const prePrintScrollTopRef = useRef<number | null>(null);
 
   const clearScheduledScroll = useCallback(() => {
     if (scrollTimerRef.current !== null) {
@@ -467,6 +468,66 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
     clearScheduledScroll,
   ]);
 
+  // Khi mở hộp thoại in (F7 / Ctrl+F7), vùng cha `print:hidden` chuyển sang display: none làm trình duyệt
+  // reset scrollTop của grid về 0. Lưu lại vị trí trước lúc in và khôi phục khi in xong hoặc hủy in.
+  useEffect(() => {
+    let clearTimer: number | null = null;
+    const saveScroll = () => {
+      if (clearTimer !== null) {
+        window.clearTimeout(clearTimer);
+        clearTimer = null;
+      }
+      const container = masterScrollRef.current;
+      if (container && container.clientHeight > 0) {
+        prePrintScrollTopRef.current = container.scrollTop;
+      }
+    };
+
+    const restoreScroll = () => {
+      const saved = prePrintScrollTopRef.current;
+      const applyRestore = () => {
+        const container = masterScrollRef.current;
+        if (!container || container.clientHeight <= 0) return;
+        if (saved !== null) {
+          if (Math.abs(container.scrollTop - saved) > 1) {
+            container.scrollTop = saved;
+          }
+        } else if (
+          container.scrollTop === 0 &&
+          navStateRef.current.selectedStt
+        ) {
+          alignRowInstant(navStateRef.current.selectedStt);
+        }
+      };
+      applyRestore();
+      window.requestAnimationFrame(applyRestore);
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => {
+        clearTimer = null;
+        prePrintScrollTopRef.current = null;
+      }, 150);
+    };
+
+    window.addEventListener("beforeprint", saveScroll);
+    window.addEventListener("afterprint", restoreScroll);
+    const mql =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia("print")
+        : null;
+    const onMediaChange = (e: MediaQueryListEvent) => {
+      if (e.matches) saveScroll();
+      else restoreScroll();
+    };
+    mql?.addEventListener?.("change", onMediaChange);
+
+    return () => {
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      window.removeEventListener("beforeprint", saveScroll);
+      window.removeEventListener("afterprint", restoreScroll);
+      mql?.removeEventListener?.("change", onMediaChange);
+    };
+  }, [alignRowInstant]);
+
   const allVisibleMarked =
     vouchers.length > 0 &&
     Boolean(markedStts && vouchers.every((v) => markedStts.has(v.stt)));
@@ -540,6 +601,7 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
               const isSelected = selectedStt === v.stt;
               const isMarked = markedStts?.has(v.stt) ?? false;
               const isFlashed = flashStt === v.stt;
+              const isConfirmed = isWarehouse && Boolean(v.picked_up);
               const maCt = (v.ma_ct || "").trim().toUpperCase();
               return (
                 <div
@@ -549,14 +611,18 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
                     onSelectStt(v.stt);
                     setMobileDetailOpen(true);
                   }}
-                  className={`bg-white rounded-xl border p-3 shadow-sm transition-colors cursor-pointer ${
+                  className={`rounded-xl border p-3 shadow-sm transition-colors cursor-pointer ${
                     isFlashed
                       ? "ring-2 ring-emerald-500 border-emerald-400 bg-emerald-50/40"
                       : isSelected
-                        ? "border-primary-500 ring-1 ring-primary-300"
+                        ? isConfirmed
+                          ? "border-primary-500 ring-1 ring-primary-300 bg-green-100/70"
+                          : "bg-white border-primary-500 ring-1 ring-primary-300"
                         : isMarked
                           ? "border-amber-400 bg-amber-50/40"
-                          : "border-neutral-200 active:bg-neutral-50"
+                          : isConfirmed
+                            ? "bg-green-50 border-green-300 active:bg-green-100/70"
+                            : "bg-white border-neutral-200 active:bg-neutral-50"
                   }`}
                 >
                   <div className="flex items-start gap-2.5">
@@ -919,6 +985,7 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
                   const isSelected = selectedStt === v.stt;
                   const isMarked = markedStts?.has(v.stt) ?? false;
                   const isFlashed = flashStt === v.stt;
+                  const isConfirmed = isWarehouse && Boolean(v.picked_up);
                   return (
                     <tr
                       key={v.stt}
@@ -926,6 +993,11 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
                         if (el) rowRefs.current[v.stt] = el;
                         else delete rowRefs.current[v.stt];
                       }}
+                      title={
+                        isConfirmed
+                          ? "Kế toán đã lấy phiếu kho này (Đã xác nhận)"
+                          : undefined
+                      }
                       onClick={() => {
                         if (selectedStt !== v.stt) {
                           userSelectedSttRef.current = v.stt;
@@ -942,6 +1014,7 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
                           : isMarked
                             ? "xl-row-marked"
                             : "",
+                        isConfirmed ? "xl-row-confirmed" : "",
                         isFlashed
                           ? "ring-2 ring-inset ring-emerald-500/80 bg-emerald-50/70 transition-all duration-500"
                           : "transition-colors duration-300",

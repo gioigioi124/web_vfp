@@ -8,6 +8,26 @@
   #root {
     height: 100%;
   }
+  *,
+  *::before,
+  *::after,
+  html,
+  body,
+  input,
+  button,
+  select,
+  option,
+  optgroup,
+  textarea,
+  code,
+  kbd,
+  samp,
+  pre,
+  .font-sans,
+  .font-mono,
+  .font-serif {
+    font-family: "Hanken Grotesk", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  }
   body {
     @apply bg-surface text-on-surface text-[13px] font-sans;
   }
@@ -249,6 +269,11 @@ kbd {
   border-color: #cbd5e1;
   user-select: none;
 }
+/* Dòng phiếu kho đã được kế toán xác nhận / lấy lên hóa đơn: nền xanh lá nhẹ */
+.xl-grid tr.xl-row-confirmed td.xl-cell,
+.xl-grid tr.xl-row-confirmed td.xl-ro {
+  background-color: #dcfce7;
+}
 /* Dòng được đánh dấu (Mark / Space trong ctbhh): nền vàng kem nhạt */
 .xl-grid tr.xl-row-marked td.xl-cell,
 .xl-grid tr.xl-row-marked td.xl-ro {
@@ -258,8 +283,11 @@ kbd {
   background-color: #fef08a;
 }
 /* Hover nhẹ trên dòng chưa chọn (tắt khi bảng gắn .xl-grid-no-hover, như grid trong VoucherForm) */
-.xl-grid:not(.xl-grid-no-hover) tbody tr:not(.xl-row-active):not(.xl-row-marked):hover td.xl-cell {
+.xl-grid:not(.xl-grid-no-hover) tbody tr:not(.xl-row-active):not(.xl-row-marked):not(.xl-row-confirmed):hover td.xl-cell {
   background-color: #f8fafc;
+}
+.xl-grid:not(.xl-grid-no-hover) tbody tr.xl-row-confirmed:not(.xl-row-active):not(.xl-row-marked):hover td.xl-cell {
+  background-color: #bbf7d0;
 }
 .xl-grid:not(.xl-grid-no-hover) tbody tr:not(.xl-row-active):hover td.xl-amber {
   background-color: #fde68a;
@@ -268,6 +296,10 @@ kbd {
 .xl-grid tr.xl-row-active td.xl-cell,
 .xl-grid tr.xl-row-active td.xl-ro {
   background-color: #dbeafe;
+}
+.xl-grid tr.xl-row-active.xl-row-confirmed td.xl-cell,
+.xl-grid tr.xl-row-active.xl-row-confirmed td.xl-ro {
+  background-color: #bbf7d0;
 }
 .xl-grid tr.xl-row-active td.xl-amber {
   background-color: #f5e696;
@@ -363,6 +395,20 @@ kbd {
     padding: 0 !important;
     overflow: visible !important;
     background: #fff !important;
+  }
+
+  .app-print-hide,
+  .app-print-hide * {
+    visibility: hidden !important;
+  }
+
+  .app-print-hide {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
   }
 
   .print-area {

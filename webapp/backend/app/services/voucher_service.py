@@ -59,8 +59,15 @@ class VoucherService:
             db_mode=db_mode,
         )
 
-    def get_voucher(self, stt: str, db_mode: Optional[str] = "sales") -> Optional[VoucherDetailResponse]:
-        return self.repo.get_voucher_detail(stt, db_mode=db_mode)
+    def get_voucher(
+        self,
+        stt: str,
+        db_mode: Optional[str] = "sales",
+        include_picked_up: bool = True,
+    ) -> Optional[VoucherDetailResponse]:
+        return self.repo.get_voucher_detail(
+            stt, db_mode=db_mode, include_picked_up=include_picked_up
+        )
 
     def create_voucher(
         self, data: VoucherCreateRequest, user_name: str = "KTCN3", db_mode: Optional[str] = "sales"

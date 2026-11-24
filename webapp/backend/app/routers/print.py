@@ -115,7 +115,7 @@ def get_print_payload(
     100% READ-ONLY.
     """
     clean_db_mode = "warehouse" if (db_mode or "").strip().lower() == "warehouse" else "sales"
-    voucher = voucher_service.get_voucher(stt, db_mode=clean_db_mode)
+    voucher = voucher_service.get_voucher(stt, db_mode=clean_db_mode, include_picked_up=False)
     if not voucher:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

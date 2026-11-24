@@ -88,6 +88,8 @@ export interface VoucherHeader {
   posted?: boolean;
   printed?: boolean;
   user_name?: string;
+  /** True nếu phiếu kho (KH_2014) đã được kế toán lấy lên hóa đơn bên VP_2014 (CtBH0.Stt_PX = Stt). */
+  picked_up?: boolean;
 
   // Joined display fields
   ten_dt?: string;

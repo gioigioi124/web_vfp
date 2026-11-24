@@ -291,9 +291,15 @@ export function useVouchers() {
     return subscribeVoucherMutations((ev) => {
       invalidate("list:");
       removeKey(voucherKey(ev.mode, ev.stt));
+      if (ev.mode !== "warehouse") {
+        invalidate("voucher:warehouse:");
+      }
       if (ev.ma_dt) invalidate(`debt:${ev.ma_dt.trim().toUpperCase()}`);
       invalidatePrintCache(ev.stt);
-      if (ev.mode === voucherModeRef.current) {
+      if (
+        ev.mode === voucherModeRef.current ||
+        (ev.mode !== "warehouse" && voucherModeRef.current === "warehouse")
+      ) {
         void fetchVouchersRef.current({ force: true, silent: true });
       }
     });
@@ -365,9 +371,13 @@ export function useVouchers() {
       const loadDetail = async () => {
         if (!hasCachedDetail) setListDetailLoading(true);
         try {
+          const detailUrl =
+            voucherMode === "warehouse"
+              ? `/api/vouchers/${encodeURIComponent(selectedStt)}?db_mode=${encodeURIComponent(dbMode)}&include_picked_up=0`
+              : `/api/vouchers/${encodeURIComponent(selectedStt)}?db_mode=${encodeURIComponent(dbMode)}`;
           const detailPromise = cachedFetch<any>(
             vKey,
-            `/api/vouchers/${encodeURIComponent(selectedStt)}?db_mode=${encodeURIComponent(dbMode)}`,
+            detailUrl,
             { ttl: 10_000, signal: controller.signal },
           );
 
@@ -559,6 +569,9 @@ export function useVouchers() {
 
       // 3) Xóa chọn lọc cache list & công nợ khách liên quan (KHÔNG xóa cache phiếu khác)
       invalidate("list:");
+      if (mode !== "warehouse") {
+        invalidate("voucher:warehouse:");
+      }
       if (saved.ma_dt) invalidate(`debt:${saved.ma_dt.trim().toUpperCase()}`);
       if (prevRow?.ma_dt && prevRow.ma_dt !== saved.ma_dt) {
         invalidate(`debt:${prevRow.ma_dt.trim().toUpperCase()}`);
@@ -634,6 +647,9 @@ export function useVouchers() {
       deletedRow,
       commit: () => {
         invalidate("list:");
+        if (mode !== "warehouse") {
+          invalidate("voucher:warehouse:");
+        }
         if (deletedRow?.ma_dt) {
           invalidate(`debt:${deletedRow.ma_dt.trim().toUpperCase()}`);
         }

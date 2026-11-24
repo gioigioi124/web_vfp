@@ -257,20 +257,22 @@ def test_n5_daily_numbering_resets_per_day():
 
 def test_pickup_list_and_accept_n5_mapping():
     """
-    PickupRepository.list_ready_to_pickup lọc theo h.Ma_Ct = 'N5',
+    PickupRepository.list_ready_to_pickup lọc theo h.Ma_Ct = 'N5' qua 3 bước
+    (KH_2014 candidates -> batch Stt_PX sang VP_2014 -> detail/CROSS APPLY chỉ cho phiếu chưa lấy),
     và PickupService.accept_pickup(ma_ct='N5') trả về Gia_Tb_TT='K', Tk=Tk_Vt, Tk_Du=Tk_Gv, Tk_Du2=Tk_HBTL/'5212'.
     """
-    captured_sql = {}
+    executed_queries = []
     mock_cur = MagicMock()
 
     def _exec(sql, params=None):
-        captured_sql["sql"] = sql
-        captured_sql["params"] = list(params or [])
+        executed_queries.append((sql, list(params or [])))
         return None
 
     mock_cur.execute.side_effect = _exec
-    mock_cur.fetchall.return_value = [
-        ("K1000001", "001", datetime(2026, 10, 23), "KH001", "Hà Nội", "29C-111", "Khách A", 1, 5.0, 10.0, "N5")
+    mock_cur.fetchall.side_effect = [
+        [("K1000001",), ("K1000002",)],  # Step 1: candidates from KH_2014
+        [("K1000002",)],                # Step 2: already picked up in VP_2014.dbo.CtBH0
+        [("K1000001", "001", datetime(2026, 10, 23), "KH001", "Hà Nội", "29C-111", "Khách A", 1, 5.0, 10.0, "N5")],  # Step 3
     ]
 
     @contextmanager
@@ -281,9 +283,20 @@ def test_pickup_list_and_accept_n5_mapping():
         slips = pickup_repository.list_ready_to_pickup(ma_ct="N5", ma_dt="KH001")
 
     assert len(slips) == 1
+    assert slips[0].stt == "K1000001"
     assert slips[0].ma_ct == "N5"
-    assert "h.Ma_Ct = ?" in captured_sql["sql"]
-    assert captured_sql["params"][0] == "N5"
+    assert len(executed_queries) == 3
+    cand_sql, cand_params = executed_queries[0]
+    vp_sql, vp_params = executed_queries[1]
+    dtl_sql, dtl_params = executed_queries[2]
+    assert "h.Ma_Ct = ?" in cand_sql
+    assert cand_params[0] == "N5"
+    assert "fn_TCVNToUnicode" not in cand_sql
+    assert "VP_2014.dbo.CtBH0" not in cand_sql
+    assert "VP_2014.dbo.CtBH0" in vp_sql
+    assert vp_params == ["K1000001", "K1000002"]
+    assert dtl_params == ["K1000001"]
+    assert "CROSS APPLY" in dtl_sql
 
     mock_item_1 = MagicMock(
         stt0="K10000010001",

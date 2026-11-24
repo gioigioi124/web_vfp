@@ -261,6 +261,7 @@ class VoucherHelpersMixin:
             ten_hd=(r[51] or "").strip(),
             dmdt_dia_chi=(r[52] or "").strip() if len(r) > 52 else "",
             dmdt_phone=(r[53] or "").strip() if len(r) > 53 else "",
+            picked_up=bool(r[54]) if len(r) > 54 else False,
         )
 
     def _row_to_detail_schema(self, dr: Any, default_gia_tb_tt: str = "C") -> VoucherDetailSchema:

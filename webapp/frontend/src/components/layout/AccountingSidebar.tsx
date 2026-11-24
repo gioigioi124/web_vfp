@@ -237,7 +237,7 @@ export const AccountingSidebar: React.FC<AccountingSidebarProps> = ({
       aria-label="Thanh điều hướng phần hành kế toán"
       aria-hidden={isFullyClosed}
       style={isOverlay ? { width: "100%" } : { width: `${width}px` }}
-      className={`relative shrink-0 h-full overflow-hidden select-none z-30 bg-neutral-950 text-neutral-200 ${
+      className={`relative shrink-0 h-full overflow-hidden select-none z-30 bg-neutral-950 text-neutral-200 print:hidden ${
         isFullyClosed ? "border-r-0 pointer-events-none" : "border-r border-neutral-800"
       } ${isDragging || isOverlay ? "" : "transition-[width] duration-200 ease-out"}`}
     >

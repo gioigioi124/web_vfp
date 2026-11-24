@@ -9,6 +9,7 @@ import {
 } from "../lib/printCache";
 import { PrintToolbar } from "./print/PrintToolbar";
 import { PrintVoucherSheet } from "./print/PrintVoucherSheet";
+import { printElementInIsolatedFrame } from "./print/isolatedPrint";
 
 interface PrintPreviewProps {
   isOpen: boolean;
@@ -61,6 +62,7 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
   const printAreaRef = useRef<HTMLDivElement | null>(null);
   const printedKeyRef = useRef<string>("");
   const wasOpenRef = useRef<boolean>(false);
+  const cancelPrintRef = useRef<(() => void) | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const onPrintCompleteRef = useRef(onPrintComplete);
@@ -68,7 +70,14 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
-  useModalLock(isOpen && isPreviewMode && !printingFromPreview, dialogRef);
+  useModalLock(isOpen && isPreviewMode, dialogRef);
+
+  useEffect(() => {
+    return () => {
+      cancelPrintRef.current?.();
+      cancelPrintRef.current = null;
+    };
+  }, []);
 
   // Khi mở dialog Ctrl+F7 mới, đồng bộ tùy chọn giá từ toolbar và reset In nợ cũ về mặc định ("K")
   useEffect(() => {
@@ -81,6 +90,8 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
         setFitToWidth(true);
       }
     } else if (!isOpen) {
+      cancelPrintRef.current?.();
+      cancelPrintRef.current = null;
       setPrintingFromPreview(false);
     }
     wasOpenRef.current = isOpen;
@@ -189,7 +200,7 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
     isPreviewMode,
   ]);
 
-  // Chế độ in thẳng (F7): tự động gọi window.print() sau khi nạp xong dữ liệu + ảnh và đóng khi afterprint.
+  // Chế độ in thẳng (F7): in qua iframe ẩn biệt lập để không kích hoạt @media print trên giao diện chính.
   useEffect(() => {
     if (
       isPreviewMode ||
@@ -201,83 +212,47 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
       return;
     }
     if (printedKeyRef.current === requestKey) return;
+    const printEl = printAreaRef.current;
+    if (!printEl) return;
 
     let cancelled = false;
-    let rafId: number | null = null;
-
-    const handleAfterPrint = () => {
-      window.removeEventListener("afterprint", handleAfterPrint);
-      if (!cancelled) {
-        onPrintCompleteRef.current?.();
-        onCloseRef.current();
-      }
-    };
-    window.addEventListener("afterprint", handleAfterPrint);
-
-    const triggerPrint = () => {
-      if (cancelled || printedKeyRef.current === requestKey) return;
-      printedKeyRef.current = requestKey;
-      rafId = window.requestAnimationFrame(() => {
+    let completed = false;
+    printedKeyRef.current = requestKey;
+    cancelPrintRef.current?.();
+    cancelPrintRef.current = printElementInIsolatedFrame(printEl, {
+      restoreFocus: true,
+      onAfterPrint: () => {
+        completed = true;
+        cancelPrintRef.current = null;
         if (!cancelled) {
-          window.print();
+          onPrintCompleteRef.current?.();
+          onCloseRef.current();
         }
-      });
-    };
+      },
+    });
 
-    const imgs = Array.from(
-      printAreaRef.current?.querySelectorAll("img") ?? [],
-    ).filter((img) => !img.complete);
-
-    if (imgs.length > 0) {
-      let settled = false;
-      let remaining = imgs.length;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        triggerPrint();
-      };
-      const onOne = () => {
-        remaining -= 1;
-        if (remaining <= 0) done();
-      };
-      imgs.forEach((img) => {
-        img.addEventListener("load", onOne, { once: true });
-        img.addEventListener("error", onOne, { once: true });
-      });
-      const fallbackTimer = window.setTimeout(done, 500);
-      return () => {
-        cancelled = true;
-        window.clearTimeout(fallbackTimer);
-        imgs.forEach((img) => {
-          img.removeEventListener("load", onOne);
-          img.removeEventListener("error", onOne);
-        });
-        if (rafId !== null) window.cancelAnimationFrame(rafId);
-        window.removeEventListener("afterprint", handleAfterPrint);
-      };
-    }
-
-    triggerPrint();
     return () => {
       cancelled = true;
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
-      window.removeEventListener("afterprint", handleAfterPrint);
+      cancelPrintRef.current?.();
+      cancelPrintRef.current = null;
+      if (!completed && printedKeyRef.current === requestKey) {
+        printedKeyRef.current = "";
+      }
     };
   }, [isPreviewMode, isOpen, requestKey, loadedKey, printDocs]);
 
   const handleManualPrint = useCallback(() => {
-    if (isFetching || printDocs.length === 0 || printingFromPreview) return;
+    const printEl = printAreaRef.current;
+    if (!printEl || isFetching || printDocs.length === 0 || printingFromPreview) return;
     setPrintingFromPreview(true);
-    const handleAfterPrint = () => {
-      window.removeEventListener("afterprint", handleAfterPrint);
-      onPrintCompleteRef.current?.();
-      onCloseRef.current();
-    };
-    window.addEventListener("afterprint", handleAfterPrint, { once: true });
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        window.print();
-      });
+    cancelPrintRef.current?.();
+    cancelPrintRef.current = printElementInIsolatedFrame(printEl, {
+      restoreFocus: false,
+      onAfterPrint: () => {
+        cancelPrintRef.current = null;
+        onPrintCompleteRef.current?.();
+        onCloseRef.current();
+      },
     });
   }, [isFetching, printDocs.length, printingFromPreview]);
 
@@ -337,7 +312,7 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
     })),
   );
 
-  if (isPreviewMode && !printingFromPreview) {
+  if (isPreviewMode) {
     return (
       <div className="fixed inset-0 z-[75] bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-0 md:p-4 print-preview-root">
         <div

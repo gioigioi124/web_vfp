@@ -198,7 +198,7 @@ export const AppShell: React.FC = () => {
 
   return (
     <div
-      className={`relative flex h-[100dvh] w-full overflow-hidden bg-surface ${
+      className={`relative flex h-[100dvh] w-full overflow-hidden bg-surface print:block print:h-auto print:overflow-visible ${
         isDragging ? "select-none cursor-ew-resize" : ""
       }`}
     >
@@ -221,7 +221,7 @@ export const AppShell: React.FC = () => {
       {/* Mobile / Tablet Overlay Drawer (< 1024px) */}
       {isCompactLayout && mobileDrawerOpen && (
         <div
-          className="fixed inset-0 z-50 flex bg-neutral-950/60 backdrop-blur-[1px] animate-in fade-in"
+          className="fixed inset-0 z-50 flex bg-neutral-950/60 backdrop-blur-[1px] animate-in fade-in print:hidden"
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setMobileDrawerOpen(false);
@@ -264,7 +264,7 @@ export const AppShell: React.FC = () => {
               persistCollapsed(false);
             }
           }}
-          className="group fixed left-0 top-0 bottom-0 w-3 z-40 cursor-ew-resize touch-none flex items-center"
+          className="group fixed left-0 top-0 bottom-0 w-3 z-40 cursor-ew-resize touch-none flex items-center print:hidden"
         >
           <div className="w-[3px] h-full bg-transparent group-hover:bg-primary-600/80 transition-colors" />
           <div className="absolute left-0 top-1/2 -translate-y-1/2 w-3.5 h-14 rounded-r-md bg-neutral-900/75 group-hover:bg-primary-700 text-neutral-300 group-hover:text-white border border-l-0 border-neutral-700 group-hover:border-primary-500 shadow flex items-center justify-center opacity-55 group-hover:opacity-100 group-hover:w-5 transition-all">
@@ -273,10 +273,10 @@ export const AppShell: React.FC = () => {
         </div>
       )}
 
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden print:block print:overflow-visible">
         {/* Compact Mobile/Tablet Top Navigation Bar (< 1024px) */}
         {isCompactLayout && (
-          <div className="h-12 pt-safe bg-neutral-950 text-white border-b border-neutral-800 px-2 flex items-center justify-between gap-2 shrink-0 z-30">
+          <div className="h-12 pt-safe bg-neutral-950 text-white border-b border-neutral-800 px-2 flex items-center justify-between gap-2 shrink-0 z-30 print:hidden">
             <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
@@ -314,7 +314,7 @@ export const AppShell: React.FC = () => {
           </div>
         )}
 
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden print:block print:overflow-visible">
           <Outlet />
         </div>
       </div>

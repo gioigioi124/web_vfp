@@ -16,6 +16,7 @@ export interface VoucherFormHeaderBarProps {
   isEdit: boolean;
   isDirty: boolean;
   isDifferentCreator: boolean;
+  isAccountingConfirmed?: boolean;
   hasVoucher: boolean;
   voucherCreator: string;
   voucherStt?: string;
@@ -41,6 +42,7 @@ export const VoucherFormHeaderBar: React.FC<VoucherFormHeaderBarProps> = ({
   isEdit,
   isDirty,
   isDifferentCreator,
+  isAccountingConfirmed = false,
   hasVoucher,
   voucherCreator,
   voucherStt,
@@ -126,6 +128,14 @@ export const VoucherFormHeaderBar: React.FC<VoucherFormHeaderBarProps> = ({
                 ? "MODE: SỬA (S)"
                 : "MODE: XEM"}
           </span>
+          {isWarehouse && !isCreate && isAccountingConfirmed && (
+            <span
+              className="inline-flex items-center text-[11px] font-bold px-2 py-0.5 rounded bg-red-600 text-white border border-red-300/80 shadow-sm shrink-0"
+              title="Kế toán đã lấy phiếu kho này lên hóa đơn (Đã xác nhận)"
+            >
+              Đã xác nhận
+            </span>
+          )}
           {isDirty && (
             <span
               className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-200 border border-amber-300/40 shrink-0"

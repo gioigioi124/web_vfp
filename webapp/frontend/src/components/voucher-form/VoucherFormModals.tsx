@@ -2,7 +2,6 @@ import React, { lazy, Suspense } from "react";
 import {
   AlertTriangle,
   CreditCard,
-  Save,
   X,
 } from "lucide-react";
 import { VoucherDetail } from "../../types/voucher";
@@ -18,14 +17,6 @@ const PriceCalculatorModal = lazy(() =>
 export interface VoucherFormModalsProps {
   items: VoucherDetail[];
   activeRowIndex: number;
-  saving: boolean;
-  isDifferentCreator: boolean;
-  // Discard dialog
-  showDiscardDialog: boolean;
-  discardDialogRef: React.MutableRefObject<HTMLDivElement | null>;
-  onCancelDiscard: () => void;
-  onConfirmDiscard: () => void;
-  onSaveAndClose: () => void;
   // Debt / warning dialog
   debtDialog: DebtDialogState | null;
   debtDialogRef: React.MutableRefObject<HTMLDivElement | null>;
@@ -49,13 +40,6 @@ export interface VoucherFormModalsProps {
 export const VoucherFormModals: React.FC<VoucherFormModalsProps> = ({
   items,
   activeRowIndex,
-  saving,
-  isDifferentCreator,
-  showDiscardDialog,
-  discardDialogRef,
-  onCancelDiscard,
-  onConfirmDiscard,
-  onSaveAndClose,
   debtDialog,
   debtDialogRef,
   onCloseDebtDialog,
@@ -79,66 +63,6 @@ export const VoucherFormModals: React.FC<VoucherFormModalsProps> = ({
 
   return (
     <>
-      {/* Discard Unsaved Changes Confirmation Modal */}
-      {showDiscardDialog && (
-        <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
-          <div
-            ref={discardDialogRef}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Xác nhận thoát khi chưa lưu"
-            className="bg-white rounded shadow-2xl border border-neutral-300 w-[440px] overflow-hidden animate-in fade-in zoom-in-95"
-          >
-            <div className="bg-amber-600 text-white px-4 py-2.5 flex items-center justify-between">
-              <span className="font-bold text-xs uppercase tracking-wide flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4" />
-                Có thay đổi chưa lưu
-              </span>
-              <button
-                type="button"
-                onClick={onCancelDiscard}
-                className="text-white/80 hover:text-white cursor-pointer"
-                aria-label="Đóng"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 text-xs text-neutral-700 space-y-2 leading-relaxed">
-              <p>
-                Chứng từ đang có thay đổi chưa được lưu. Bạn muốn lưu lại trước
-                khi thoát hay bỏ các thay đổi này?
-              </p>
-            </div>
-            <div className="bg-neutral-100 px-3.5 py-2 flex flex-wrap items-center justify-end gap-2 border-t border-neutral-200">
-              <button
-                type="button"
-                data-autofocus
-                onClick={onCancelDiscard}
-                className="px-3 py-1 bg-white border border-neutral-300 hover:bg-neutral-50 rounded text-neutral-700 font-medium text-xs cursor-pointer"
-              >
-                Tiếp tục sửa (Esc)
-              </button>
-              <button
-                type="button"
-                onClick={onConfirmDiscard}
-                className="px-3 py-1 bg-danger-50 hover:bg-danger-100 border border-danger-300 text-danger-700 font-semibold rounded text-xs cursor-pointer"
-              >
-                Bỏ thay đổi
-              </button>
-              <button
-                type="button"
-                disabled={saving || isDifferentCreator}
-                onClick={onSaveAndClose}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1 bg-primary-700 hover:bg-primary-800 text-white font-semibold rounded text-xs cursor-pointer disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                Lưu (Ctrl+Enter)
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Debt Warning Dialog */}
       {debtDialog && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-[2px]">
