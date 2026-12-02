@@ -135,6 +135,9 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
   const [isDraggingSplit, setIsDraggingSplit] = useState(false);
 
   const handleSplitterPointerDown = useCallback((e: React.PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, a, input, select, textarea")) return;
     e.preventDefault();
     const root = rootContainerRef.current;
     if (!root) return;
@@ -1203,6 +1206,7 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
         <div
           className="flex items-center gap-1.5 min-w-0 cursor-default"
           onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
         >
           <GripHorizontal className="w-3.5 h-3.5 text-neutral-400 shrink-0 cursor-row-resize" />
           <div className="flex items-center justify-center w-4 h-4 rounded-full bg-info-100 text-primary-700 shrink-0">
@@ -1254,7 +1258,8 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
         </div>
         <div
           className="flex items-center gap-2 shrink-0 cursor-default"
-          onMouseDown={(e) => e.stopPropagation()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
         >
           {!isWarehouse && summary && pagination.total_records > 0 && (
             <span

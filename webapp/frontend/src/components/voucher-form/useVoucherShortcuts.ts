@@ -18,14 +18,16 @@ export interface UseVoucherShortcutsParams {
   handleRedo: () => void;
   handleOpenPriceCalc: () => void;
   onOpenAccountPicker: () => void;
+  onOpenWarehouseSlip: () => void;
   maDtInputRef: React.MutableRefObject<HTMLInputElement | null>;
 }
 
 /**
  * Global keyboard shortcuts for VoucherForm:
  * Ctrl+Enter / Shift+Enter (save), Esc (close), F8 (delete row), F4 (account picker),
- * F5 (price calculator), Ctrl+Shift+E (debt), Ctrl+Shift+D (duplicate row),
- * Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z (undo/redo), Ctrl+Q (focus customer), Ctrl+ / Ctrl- (add/delete row).
+ * F3 (open linked warehouse slip), F5 (price calculator), Ctrl+Shift+E (debt),
+ * Ctrl+Shift+D (duplicate row), Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z (undo/redo),
+ * Ctrl+Q (focus customer), Ctrl+ / Ctrl- (add/delete row).
  */
 export function useVoucherShortcuts(params: UseVoucherShortcutsParams) {
   const ctxRef = useRef(params);
@@ -122,6 +124,18 @@ export function useVoucherShortcuts(params: UseVoucherShortcutsParams) {
       } else if (e.key === "F8" && ctx.isEditable) {
         e.preventDefault();
         ctx.handleDeleteItem(ctx.activeRowIndex);
+      } else if (
+        e.key === "F3" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        !e.shiftKey &&
+        ctx.isEditable &&
+        !ctx.isWarehouse
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        ctx.onOpenWarehouseSlip();
       } else if (e.key === "F4" && ctx.isEditable && !ctx.isWarehouse) {
         e.preventDefault();
         ctx.onOpenAccountPicker();

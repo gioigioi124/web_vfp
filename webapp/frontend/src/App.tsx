@@ -163,7 +163,7 @@ export function App({
     setIsDebtOpen,
     debtMaDt,
     handleOpenDebt,
-  } = useVouchers();
+  } = useVouchers(initialVoucherMode);
 
   useEffect(() => {
     if (initialVoucherMode && initialVoucherMode !== voucherMode) {
@@ -380,13 +380,19 @@ export function App({
     ngayCt?: string;
   }>({});
 
-  // Overlay Thêm mới (F2) / Sửa (F3) phiếu kho trực tiếp từ PickupDialog
+  // Overlay Thêm mới (F2) / Sửa (F3) phiếu kho từ PickupDialog hoặc phím tắt F3 trên dòng VoucherForm
   const [warehouseOverlay, setWarehouseOverlay] = useState<{
+    source?: "pickup" | "voucherForm";
     mode: "M" | "S";
     stt?: string;
     maCt?: "X1" | "N5";
     voucher?: VoucherFullDetail | null;
     initialInherited?: Partial<VoucherFullDetail>;
+  } | null>(null);
+  const [warehouseSyncPayload, setWarehouseSyncPayload] = useState<{
+    sttPx: string;
+    voucher: VoucherFullDetail;
+    version: number;
   } | null>(null);
   const [pickupRefreshTrigger, setPickupRefreshTrigger] = useState<number>(0);
   const [pickupFocusStt, setPickupFocusStt] = useState<string | null>(null);
@@ -421,6 +427,72 @@ export function App({
     });
     setIsPickupOpen(true);
   };
+
+  const handleOpenWarehouseSlipFromVoucherForm = useCallback(
+    async (sttPx: string) => {
+      const cleanStt = (sttPx || "").trim();
+      if (!cleanStt) return;
+
+      const cached = peek<any>(`voucher:warehouse:${cleanStt}`);
+      const cachedVoucher =
+        cached?.success && cached.data?.stt === cleanStt
+          ? (cached.data as VoucherFullDetail)
+          : null;
+
+      if (cachedVoucher) {
+        const cachedMaCt: "X1" | "N5" =
+          (cachedVoucher.ma_ct || activeMaCt).trim().toUpperCase() === "N5"
+            ? "N5"
+            : "X1";
+        setWarehouseOverlay({
+          source: "voucherForm",
+          mode: "S",
+          stt: cleanStt,
+          maCt: cachedMaCt,
+          voucher: cachedVoucher,
+        });
+      }
+
+      try {
+        const res = await fetch(
+          `/api/vouchers/${encodeURIComponent(cleanStt)}?db_mode=warehouse`,
+        );
+        const data = await res.json();
+        if (res.ok && data?.success && data?.data) {
+          const fetched = data.data as VoucherFullDetail;
+          const fetchedMaCt: "X1" | "N5" =
+            (fetched.ma_ct || activeMaCt).trim().toUpperCase() === "N5"
+              ? "N5"
+              : "X1";
+          setWarehouseOverlay((prev) => {
+            if (cachedVoucher && (!prev || prev.stt !== cleanStt)) return prev;
+            return {
+              source: "voucherForm",
+              mode: "S",
+              stt: cleanStt,
+              maCt: fetchedMaCt,
+              voucher: fetched,
+            };
+          });
+        } else {
+          if (cachedVoucher) {
+            setWarehouseOverlay((prev) =>
+              prev?.stt === cleanStt ? null : prev,
+            );
+          }
+          showToast(
+            `Không tìm thấy phiếu kho ${cleanStt}: ${data?.detail?.message || data?.message || "Phiếu kho không tồn tại."}`,
+            "error",
+          );
+        }
+      } catch (err: any) {
+        if (!cachedVoucher) {
+          showToast(`Lỗi tải phiếu kho ${cleanStt}: ${err.message}`, "error");
+        }
+      }
+    },
+    [activeMaCt, showToast],
+  );
 
   const handleCreateWarehouseSlipFromPickup = async () => {
     const dtCode = (
@@ -1313,6 +1385,8 @@ export function App({
               suggestedSoCt={isNew ? optimisticNextSoCt : undefined}
               pickupPayload={pickupPayload}
               onClearPickupPayload={() => setPickupPayload(null)}
+              warehouseSyncPayload={warehouseSyncPayload}
+              onClearWarehouseSyncPayload={() => setWarehouseSyncPayload(null)}
               onBack={navToList}
               onPrint={() => {
                 const targetStt = editingVoucher?.stt || sttParam;
@@ -1323,6 +1397,7 @@ export function App({
               }}
               onViewDebt={(dt) => handleOpenDebt(dt)}
               onOpenPickup={handleOpenPickup}
+              onOpenWarehouseSlip={handleOpenWarehouseSlipFromVoucherForm}
               onSaveSuccess={(newStt, savedVoucher) => {
                 if (savedVoucher) {
                   // 0ms: cập nhật danh sách, dòng tổng, cache chi tiết & bảng chi tiết đáy tức thì
@@ -1658,7 +1733,33 @@ export function App({
                   onOpenPickup={() => {}}
                   onSaveSuccess={(savedStt, savedVoucher) => {
                     const wasCreate = warehouseOverlay.mode === "M";
+                    const overlaySource = warehouseOverlay.source ?? "pickup";
                     setWarehouseOverlay(null);
+                    removeKey(`voucher:warehouse:${savedStt}`);
+                    removeKey(`pickup:detail:${savedStt}`);
+                    invalidate("pickup:list:");
+                    invalidate("list:");
+
+                    const slipLabel =
+                      overlayMaCt === "N5"
+                        ? "phiếu nhập lại kho"
+                        : "phiếu xuất kho";
+
+                    if (overlaySource === "voucherForm") {
+                      if (savedVoucher) {
+                        setWarehouseSyncPayload({
+                          sttPx: savedStt,
+                          voucher: savedVoucher,
+                          version: Date.now(),
+                        });
+                      }
+                      showToast(
+                        `Đã lưu ${slipLabel} ${savedVoucher?.so_ct || ""} và cập nhật lại hóa đơn.`,
+                        "success",
+                      );
+                      return;
+                    }
+
                     setPickupFocusStt(savedStt);
                     if (savedVoucher) {
                       // 0ms: cập nhật phiếu kho ngay trên bảng PickupDialog trước khi đồng bộ nền
@@ -1704,10 +1805,6 @@ export function App({
                       });
                     }
                     setPickupRefreshTrigger((prev) => prev + 1);
-                    const slipLabel =
-                      overlayMaCt === "N5"
-                        ? "phiếu nhập lại kho"
-                        : "phiếu xuất kho";
                     showToast(
                       wasCreate
                         ? `Đã tạo mới ${slipLabel} ${savedVoucher?.so_ct || ""} thành công.`

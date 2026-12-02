@@ -107,8 +107,8 @@ function matchesActiveFilters(
   return true;
 }
 
-export function useVouchers() {
-  const [voucherMode, setVoucherModeState] = useState<VoucherMode>("sales");
+export function useVouchers(initialMode: VoucherMode = "sales") {
+  const [voucherMode, setVoucherModeState] = useState<VoucherMode>(initialMode);
   const [vouchers, setVouchers] = useState<VoucherHeader[]>([]);
   const [pagination, setPagination] = useState<VoucherPagination>({
     page: 1,
@@ -131,7 +131,7 @@ export function useVouchers() {
   });
   const today = getTodayDate();
   const [filters, setFilters] = useState<VoucherFilterParams>({
-    ma_ct: "X1",
+    ma_ct: initialMode === "return" ? "N5" : "X1",
     ngay_ct1: today,
     ngay_ct2: today,
     page: 1,
@@ -189,8 +189,16 @@ export function useVouchers() {
     }
   }, []);
 
+  const fetchGenRef = useRef<number>(0);
+  const fetchControllerRef = useRef<AbortController | null>(null);
+
   const fetchVouchers = useCallback(
     async (opts: { force?: boolean; silent?: boolean } = {}) => {
+      fetchControllerRef.current?.abort();
+      const controller = new AbortController();
+      fetchControllerRef.current = controller;
+      const reqGen = ++fetchGenRef.current;
+
       const dbMode = toDbMode(voucherMode);
       const key = listKey(voucherMode, filters);
       const cached = peek<any>(key);
@@ -223,17 +231,30 @@ export function useVouchers() {
           `/api/vouchers?${q.toString()}`,
           {
             force: opts.force,
+            signal: controller.signal,
           },
         );
+        if (reqGen !== fetchGenRef.current || controller.signal.aborted) {
+          return;
+        }
         applyListData(data);
-      } catch (err) {
+      } catch (err: any) {
+        if (
+          err?.name === "AbortError" ||
+          reqGen !== fetchGenRef.current ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
         console.error("Error fetching vouchers list:", err);
         if (!cached) {
           setVouchers([]);
           setSelectedStt(null);
         }
       } finally {
-        setLoading(false);
+        if (reqGen === fetchGenRef.current) {
+          setLoading(false);
+        }
       }
     },
     [voucherMode, filters, applyListData],
@@ -242,6 +263,12 @@ export function useVouchers() {
   useEffect(() => {
     fetchVouchers();
   }, [fetchVouchers]);
+
+  useEffect(() => {
+    return () => {
+      fetchControllerRef.current?.abort();
+    };
+  }, []);
 
   // Ref giữ state mới nhất cho optimistic mutations & effects (tránh stale closure).
   const fetchVouchersRef = useRef(fetchVouchers);
@@ -730,6 +757,9 @@ export function useVouchers() {
   const setVoucherMode = useCallback(
     (mode: VoucherMode) => {
       if (mode === voucherMode) return;
+      fetchControllerRef.current?.abort();
+      fetchGenRef.current += 1;
+      setVouchers([]);
       setActiveVoucher(null);
       setSelectedStt(null);
       setListDetail([]);

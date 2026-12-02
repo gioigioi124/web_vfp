@@ -14,6 +14,7 @@ export interface VoucherFormProps {
   onPrint?: () => void;
   onViewDebt?: (maDt: string) => void;
   onOpenPickup?: (maDt?: string, ngayCt?: string) => void;
+  onOpenWarehouseSlip?: (sttPx: string) => void;
   onSaveSuccess?: (stt: string, savedVoucher?: VoucherFullDetail) => void;
   pickupPayload?: {
     items: VoucherDetail[];
@@ -22,6 +23,12 @@ export interface VoucherFormProps {
     ngay_ct?: string;
   } | null;
   onClearPickupPayload?: () => void;
+  warehouseSyncPayload?: {
+    sttPx: string;
+    voucher: VoucherFullDetail;
+    version: number;
+  } | null;
+  onClearWarehouseSyncPayload?: () => void;
 }
 
 export interface VoucherDraftPayload {

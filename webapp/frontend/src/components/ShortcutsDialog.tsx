@@ -86,6 +86,7 @@ const SHORTCUT_SECTIONS: ShortcutSection[] = [
       },
       { keys: ["F5"], desc: "Mở Máy tính tính đơn giá cho dòng đang chọn" },
       { keys: ["F4"], desc: "Chọn nhanh Tài khoản Có (TK doanh thu) dòng đang chọn" },
+      { keys: ["F3"], desc: "(Lưới X1 / N5) Mở sửa phiếu kho (Stt_PX) của dòng đang chọn" },
       { keys: ["Ctrl", "+"], desc: "Thêm dòng hàng hóa mới" },
       { keys: ["Ctrl", "Shift", "D"], desc: "Nhân đôi dòng hàng hóa đang chọn" },
       { keys: ["Ctrl", "Z"], desc: "Hoàn tác (Undo) thay đổi trên bảng chi tiết" },

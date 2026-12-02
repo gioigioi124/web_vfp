@@ -88,7 +88,7 @@ const MobileDecimalInput: React.FC<MobileDecimalInputProps> = ({
           e.currentTarget.blur();
         }
       }}
-      className={`erp-input h-9 text-right font-mono tabular-nums ${
+      className={`erp-input mobile-compact-input w-full min-w-0 h-[26px] text-right font-mono tabular-nums ${
         disabled ? "bg-neutral-100 text-neutral-500" : "bg-white"
       } ${className}`}
     />
@@ -137,9 +137,9 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
   const fixedTt = isReturn ? "K" : "C";
 
   return (
-    <div className="p-2.5 space-y-2.5 bg-slate-50">
+    <div className="p-2 space-y-2 bg-slate-50">
       {items.length === 0 ? (
-        <div className="py-8 text-center text-sm text-neutral-500 bg-white rounded-xl border border-dashed border-neutral-300">
+        <div className="py-6 text-center text-xs text-neutral-500 bg-white rounded-xl border border-dashed border-neutral-300">
           Không có dòng mặt hàng nào.
         </div>
       ) : (
@@ -150,7 +150,7 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
             <div
               key={it.stt0 || idx}
               onClick={() => onSelectRow(idx)}
-              className={`rounded-xl border bg-white p-3 shadow-xs space-y-2.5 transition-colors ${
+              className={`rounded-lg border bg-white p-2 shadow-xs space-y-1.5 transition-colors ${
                 isActive
                   ? "border-primary-500 ring-1 ring-primary-200"
                   : isManualRow
@@ -159,18 +159,18 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
               }`}
             >
               {/* Card Header: Row # + Badges + Delete */}
-              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-neutral-100">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="inline-flex items-center justify-center px-2 py-0.5 rounded bg-neutral-100 text-neutral-700 font-mono text-[11px] font-bold">
+              <div className="flex items-center justify-between gap-1.5 pb-1 border-b border-neutral-100">
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 font-mono text-[10px] font-bold">
                     #{idx + 1}
                   </span>
                   {it.dvt && (
-                    <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-50 text-sky-700">
                       ĐVT: {it.dvt}
                     </span>
                   )}
                   {!isWarehouse && (
-                    <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-600">
                       TK: {it.tk_du2 || it.tk_du || (isReturn ? "5212" : "5111")} · {fixedTt}
                     </span>
                   )}
@@ -182,19 +182,19 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                       e.stopPropagation();
                       onDeleteItem(idx);
                     }}
-                    className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-rose-200 bg-rose-50 text-rose-600"
+                    className="inline-flex items-center justify-center w-6 h-6 rounded border border-rose-200 bg-rose-50 text-rose-600 shrink-0"
                     title="Xóa dòng"
                   >
-                    <Trash2 className="w-3.5 h-3.5" />
+                    <Trash2 className="w-3 h-3" />
                   </button>
                 )}
               </div>
 
-              {/* Mã vật tư + Tên vật tư */}
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-12 gap-2 items-center">
-                  <div className="col-span-5">
-                    <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
+              {/* Mã vật tư + Kho + SL + Tên vật tư */}
+              <div className="space-y-1 min-w-0">
+                <div className="grid grid-cols-12 gap-1.5 items-center">
+                  <div className="col-span-5 min-w-0">
+                    <label className="block text-[9.5px] leading-none font-semibold text-neutral-500 mb-0.5">
                       Mã vật tư
                     </label>
                     {editable ? (
@@ -207,6 +207,7 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                             : undefined
                         }
                         selectOnFocus
+                        hideIcon
                         value={it.ma_vt || ""}
                         onChange={(val) => {
                           const curr = itemsRef.current[idx] ?? it;
@@ -237,22 +238,23 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                         openOnTypeOnly
                         debounceMs={30}
                         maxResults={30}
-                        className="h-9 font-mono font-bold text-primary-900 uppercase"
+                        className="mobile-compact-input font-mono font-bold text-primary-900 uppercase"
                       />
                     ) : (
-                      <div className="font-mono font-bold text-sm text-primary-900">
+                      <div className="font-mono font-bold text-xs text-primary-900">
                         {it.ma_vt || "—"}
                       </div>
                     )}
                   </div>
 
-                  <div className="col-span-4">
-                    <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
+                  <div className="col-span-4 min-w-0">
+                    <label className="block text-[9.5px] leading-none font-semibold text-neutral-500 mb-0.5">
                       Kho
                     </label>
                     {editable ? (
                       <Autocomplete
                         selectOnFocus
+                        hideIcon
                         value={it.ma_kho || ""}
                         onChange={(val) => {
                           const curr = itemsRef.current[idx] ?? it;
@@ -274,7 +276,7 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                         placeholder="Kho..."
                         debounceMs={30}
                         maxResults={20}
-                        className="h-9 font-mono font-semibold text-center uppercase"
+                        className="mobile-compact-input font-mono font-semibold text-center uppercase"
                       />
                     ) : (
                       <div className="font-mono text-xs text-neutral-700">
@@ -283,29 +285,33 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                     )}
                   </div>
 
-                  <div className="col-span-3 text-right">
-                    <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
+                  <div className="col-span-3 min-w-0 text-right">
+                    <label className="block text-[9.5px] leading-none font-semibold text-neutral-500 mb-0.5">
                       {isReturn ? "SL nhập" : "SL bán"}
                     </label>
-                    <div className="h-9 flex items-center justify-end font-mono font-bold text-sm text-primary-900">
+                    <div className="h-7 flex items-center justify-end font-mono font-bold text-xs text-primary-900">
                       {formatCompactNumber(it.so_luong8 ?? it.so_luong9 ?? 0)}
                     </div>
                   </div>
                 </div>
 
-                <div className="text-xs font-medium text-neutral-800 bg-neutral-50 rounded-lg px-2.5 py-1.5 border border-neutral-100 min-h-[28px]">
+                <div className="text-[13.5px] leading-snug font-semibold text-neutral-900 bg-neutral-50 rounded px-2 py-1 border border-neutral-100">
                   {it.ten_vt || (
-                    <span className="text-neutral-400 italic">
+                    <span className="text-neutral-400 italic text-xs font-normal">
                       Chưa chọn tên vật tư
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* Numeric Fields */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
+              {/* Numeric Fields: Số tấm, Hệ số, Đơn giá, CK % trên cùng 1 dòng */}
+              <div
+                className={`grid gap-1 ${
+                  isWarehouse ? "grid-cols-2" : "grid-cols-12"
+                }`}
+              >
+                <div className={isWarehouse ? "min-w-0" : "col-span-3 min-w-0"}>
+                  <label className="block text-[9.5px] leading-none font-semibold text-neutral-500 mb-0.5 truncate">
                     Số tấm
                   </label>
                   {editable ? (
@@ -339,15 +345,18 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                       className="font-bold text-primary-900"
                     />
                   ) : (
-                    <div className="font-mono font-semibold text-sm text-neutral-800">
+                    <div className="font-mono font-semibold text-xs text-neutral-800">
                       {formatCompactNumber(it.so_tam ?? 0)}
                     </div>
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
-                    Hệ số {it.loai_vt === "4" ? "(cố định)" : ""}
+                <div className={isWarehouse ? "min-w-0" : "col-span-2 min-w-0"}>
+                  <label
+                    className="block text-[9.5px] leading-none font-semibold text-neutral-500 mb-0.5 truncate"
+                    title={it.loai_vt === "4" ? "Hệ số cố định" : "Hệ số"}
+                  >
+                    Hệ số
                   </label>
                   {editable ? (
                     <MobileDecimalInput
@@ -374,7 +383,7 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                       className="font-bold text-amber-800"
                     />
                   ) : (
-                    <div className="font-mono font-semibold text-sm text-neutral-800">
+                    <div className="font-mono font-semibold text-xs text-neutral-800">
                       {formatCompactNumber(it.he_so8 ?? 1)}
                     </div>
                   )}
@@ -382,8 +391,8 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
 
                 {!isWarehouse && (
                   <>
-                    <div>
-                      <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
+                    <div className="col-span-5 min-w-0">
+                      <label className="block text-[9.5px] leading-none font-semibold text-neutral-500 mb-0.5 truncate">
                         Đơn giá
                       </label>
                       {editable ? (
@@ -397,14 +406,14 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                           className="font-bold text-blue-900"
                         />
                       ) : (
-                        <div className="font-mono font-semibold text-sm text-blue-900">
+                        <div className="font-mono font-semibold text-xs text-blue-900">
                           {formatCurrency(it.gia_nt9 ?? 0, currency)}
                         </div>
                       )}
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
+                    <div className="col-span-2 min-w-0">
+                      <label className="block text-[9.5px] leading-none font-semibold text-neutral-500 mb-0.5 truncate">
                         CK %
                       </label>
                       {editable ? (
@@ -425,7 +434,7 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
                           className="font-bold text-neutral-800"
                         />
                       ) : (
-                        <div className="font-mono font-semibold text-sm text-neutral-800">
+                        <div className="font-mono font-semibold text-xs text-neutral-800">
                           {it.chiet_khau ? `${it.chiet_khau}%` : "0%"}
                         </div>
                       )}
@@ -436,19 +445,19 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
 
               {/* Line Totals */}
               {!isWarehouse && (
-                <div className="pt-2 border-t border-neutral-100 flex items-center justify-between gap-2 text-xs">
-                  <div className="text-neutral-500">
+                <div className="pt-1 border-t border-neutral-100 flex items-center justify-between gap-2 text-[11px] min-w-0">
+                  <div className="text-neutral-500 min-w-0 truncate">
                     Thành tiền:{" "}
                     <span className="font-mono font-bold text-neutral-800">
                       {formatCurrency(it.tien_nt9 ?? 0, currency)}
                     </span>
                     {(it.tien_nt4 ?? 0) > 0 && (
-                      <span className="text-amber-700 ml-1.5">
+                      <span className="text-amber-700 ml-1">
                         (-{formatCurrency(it.tien_nt4 ?? 0, currency)})
                       </span>
                     )}
                   </div>
-                  <div className="font-mono font-bold text-primary-900 text-sm">
+                  <div className="font-mono font-bold text-primary-900 text-xs shrink-0">
                     {formatCurrency(
                       (it.tien_nt9 ?? it.tien_nt ?? 0) - (it.tien_nt4 ?? 0),
                       currency,
@@ -465,9 +474,9 @@ export const MobileDetailItemList: React.FC<MobileDetailItemListProps> = ({
         <button
           type="button"
           onClick={onAddItem}
-          className="w-full h-11 rounded-xl border-2 border-dashed border-primary-300 bg-primary-50/60 hover:bg-primary-50 text-primary-800 font-semibold text-sm inline-flex items-center justify-center gap-1.5 active:bg-primary-100"
+          className="w-full h-9 rounded-lg border-2 border-dashed border-primary-300 bg-primary-50/60 hover:bg-primary-50 text-primary-800 font-semibold text-xs inline-flex items-center justify-center gap-1.5 active:bg-primary-100"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
           <span>Thêm dòng hàng</span>
         </button>
       )}

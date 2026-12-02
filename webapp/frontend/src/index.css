@@ -556,21 +556,35 @@ kbd {
   body {
     touch-action: manipulation;
   }
-  /* Prevent iOS Safari auto-zoom on focused form/filter inputs (< 16px triggers zoom) */
-  .erp-input,
   .mobile-input,
-  input[type="text"]:not(.xl-input):not(.xl-ro-input),
-  input[type="date"]:not(.xl-input),
-  input[type="search"]:not(.xl-input),
-  input[type="number"]:not(.xl-input),
-  select:not(.xl-input),
-  textarea:not(.xl-input) {
-    font-size: 16px;
+  input[type="text"]:not(.xl-input):not(.xl-ro-input):not(.erp-input),
+  input[type="date"]:not(.xl-input):not(.erp-input),
+  input[type="search"]:not(.xl-input):not(.erp-input),
+  input[type="number"]:not(.xl-input):not(.erp-input),
+  select:not(.xl-input):not(.erp-input),
+  textarea:not(.xl-input):not(.erp-input) {
+    font-size: 14px;
   }
-  .erp-input {
-    min-height: 38px;
-    padding: 0.45rem 0.6rem;
-    line-height: 1.3;
+  .erp-input,
+  input[type="text"].erp-input,
+  input[type="date"].erp-input,
+  input[type="search"].erp-input,
+  input[type="number"].erp-input,
+  select.erp-input,
+  textarea.erp-input {
+    font-size: 12.5px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0.25rem 0.45rem;
+    line-height: 1.25;
+  }
+  .erp-input.mobile-compact-input,
+  input[type="text"].erp-input.mobile-compact-input {
+    font-size: 11.5px;
+    min-height: 26px;
+    height: 26px;
+    padding: 0.1rem 0.3rem;
+    line-height: 1.15;
   }
   .touch-hide-kbd,
   kbd {

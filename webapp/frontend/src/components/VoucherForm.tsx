@@ -22,7 +22,7 @@ import {
   searchCustomers,
   getCustomer,
 } from "../lib/customerIndex";
-import { initProductIndex } from "../lib/productIndex";
+import { getProductByCode, initProductIndex } from "../lib/productIndex";
 import {
   initCatalogCache,
   searchXe,
@@ -65,9 +65,12 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
   onPrint,
   onViewDebt,
   onOpenPickup,
+  onOpenWarehouseSlip,
   onSaveSuccess,
   pickupPayload,
   onClearPickupPayload,
+  warehouseSyncPayload,
+  onClearWarehouseSyncPayload,
 }) => {
   const isWarehouse = voucherMode === "warehouse";
   const apiDbMode: "sales" | "warehouse" = isWarehouse ? "warehouse" : "sales";
@@ -696,6 +699,178 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pickupPayload, isCreate, isReturn, fixedTt, tyGia, maTte, applyPickupItems, onClearPickupPayload]);
+
+  // 2b. Đồng bộ lại các dòng có cùng Stt_PX sau khi sửa & lưu phiếu kho qua phím tắt F3:
+  // Giữ nguyên đơn giá/CK & TK đang có trên hóa đơn cho các dòng cùng mã vật tư;
+  // chỉ tra bảng giá & thông tin danh mục cho các mã vật tư mới thêm từ phiếu kho.
+  const lastSyncedWhVersionRef = useRef<number>(0);
+  useEffect(() => {
+    if (
+      !warehouseSyncPayload ||
+      warehouseSyncPayload.version === lastSyncedWhVersionRef.current
+    ) {
+      return;
+    }
+    lastSyncedWhVersionRef.current = warehouseSyncPayload.version;
+    const { sttPx, voucher: savedWh } = warehouseSyncPayload;
+    const cleanSttPx = (sttPx || "").trim();
+    if (!cleanSttPx) {
+      onClearWarehouseSyncPayload?.();
+      return;
+    }
+
+    let cancelled = false;
+    const syncRows = async () => {
+      const curr = itemsLatestRef.current;
+      const existingPool = new Map<string, VoucherDetail[]>();
+      for (const it of curr) {
+        if ((it.stt_px || "").trim() !== cleanSttPx) continue;
+        const code = (it.ma_vt || "").trim().toUpperCase();
+        if (!code) continue;
+        const q = existingPool.get(code) ?? [];
+        q.push(it);
+        existingPool.set(code, q);
+      }
+
+      const validWhItems = (savedWh.items || []).filter((it) =>
+        Boolean(it.ma_vt?.trim()),
+      );
+      const needsLookup = validWhItems.some((it) => {
+        const code = (it.ma_vt || "").trim().toUpperCase();
+        const q = existingPool.get(code);
+        return !q || q.length === 0;
+      });
+      if (needsLookup) {
+        await initProductIndex();
+      }
+
+      const cleanDt = (maDtRef.current || "").trim().toUpperCase();
+      const syncedRows = await Promise.all(
+        validWhItems.map(async (whItem) => {
+          const code = (whItem.ma_vt || "").trim().toUpperCase();
+          const prevRow = existingPool.get(code)?.shift();
+          if (prevRow) {
+            return calcLoai2Item(
+              {
+                ...prevRow,
+                stt_px: cleanSttPx,
+                ma_vt: code,
+                ten_vt: whItem.ten_vt || prevRow.ten_vt || "",
+                ma_kho: (whItem.ma_kho || prevRow.ma_kho || "K0101")
+                  .trim()
+                  .toUpperCase(),
+                dvt: whItem.dvt || prevRow.dvt || "",
+                dvt_ban: whItem.dvt_ban || prevRow.dvt_ban || whItem.dvt || "",
+                loai_vt: whItem.loai_vt || prevRow.loai_vt || "1",
+                so_tam: Number(whItem.so_tam ?? 0),
+                he_so8: Number(whItem.he_so8 ?? 1),
+                so_luong8: Number(whItem.so_luong8 ?? 0),
+                he_so9: Number(whItem.he_so9 ?? 1),
+                so_luong9: Number(whItem.so_luong9 ?? 0),
+                so_luong: Number(whItem.so_luong ?? whItem.so_luong9 ?? 0),
+                gia_tb_tt: fixedTt,
+              },
+              tyGia,
+              "",
+              maTte,
+              fixedTt,
+            );
+          }
+
+          const [prod, price] = await Promise.all([
+            getProductByCode(code),
+            cleanDt ? fetchPrice(code, cleanDt, ngayCt) : Promise.resolve(null),
+          ]);
+          const nextLoaiVt = whItem.loai_vt || prod?.loai_vt || "1";
+          const accounts = isReturn
+            ? {
+                tk: prod?.tk_vt || "1561",
+                tk_du: prod?.tk_gv || "632",
+                tk_du2: prod?.tk_hbtl || "5212",
+                tk_du4: prod?.tk_ck || "521",
+              }
+            : {
+                tk: prod?.tk_gv || "632",
+                tk_du: prod?.tk_vt || "1561",
+                tk_du2: prod?.tk_dt || "5111",
+                tk_du4: prod?.tk_ck || "521",
+              };
+          return calcLoai2Item(
+            {
+              ...emptyDetailRow(isReturn),
+              stt_px: cleanSttPx,
+              ma_vt: code,
+              ten_vt: whItem.ten_vt || prod?.ten || "",
+              ma_kho: (whItem.ma_kho || prod?.ma_kho || "K0101")
+                .trim()
+                .toUpperCase(),
+              dvt: whItem.dvt || prod?.dvt || "",
+              dvt_ban: whItem.dvt_ban || prod?.dvt_ban || whItem.dvt || "",
+              loai_vt: nextLoaiVt,
+              so_tam: Number(whItem.so_tam ?? 0),
+              he_so8: Number(whItem.he_so8 ?? 1),
+              so_luong8: Number(whItem.so_luong8 ?? 0),
+              he_so9: Number(whItem.he_so9 ?? prod?.he_so0 ?? 1),
+              so_luong9: Number(whItem.so_luong9 ?? 0),
+              so_luong: Number(whItem.so_luong ?? whItem.so_luong9 ?? 0),
+              gia_nt9: price ? price.gia : 0,
+              chiet_khau: price ? Math.round(price.chiet_khau || 0) : 0,
+              ...accounts,
+              gia_tb_tt: fixedTt,
+            },
+            tyGia,
+            "",
+            maTte,
+            fixedTt,
+          );
+        }),
+      );
+
+      if (cancelled) return;
+
+      const latest = itemsLatestRef.current;
+      pushUndoSnapshot(latest);
+      const nextItems: VoucherDetail[] = [];
+      let inserted = false;
+      for (const it of latest) {
+        if ((it.stt_px || "").trim() === cleanSttPx) {
+          if (!inserted) {
+            nextItems.push(...syncedRows);
+            inserted = true;
+          }
+        } else {
+          nextItems.push(it);
+        }
+      }
+      if (!inserted) {
+        nextItems.push(...syncedRows);
+      }
+      const safeNext =
+        nextItems.length > 0 ? nextItems : [emptyDetailRow(isReturn)];
+      const safeIdx = Math.max(
+        0,
+        Math.min(activeRowIndexRef.current, safeNext.length - 1),
+      );
+      itemsLatestRef.current = safeNext;
+      setItems(safeNext);
+      setActiveRowIndex(safeIdx);
+      onClearWarehouseSyncPayload?.();
+    };
+
+    void syncRows();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    warehouseSyncPayload,
+    fixedTt,
+    tyGia,
+    maTte,
+    isReturn,
+    ngayCt,
+    pushUndoSnapshot,
+    onClearWarehouseSyncPayload,
+  ]);
 
   // Sau khi nạp các dòng từ PickupDialog vào grid, focus xuống dòng cuối cùng của grid hàng hóa.
   useEffect(() => {
@@ -1406,6 +1581,49 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
     showPriceCalc,
   ]);
 
+  const pendingRestoreGridFocusRef = useRef<boolean>(false);
+  const lastColBeforeSuspendRef = useRef<number | undefined>(undefined);
+  const wasSuspendedRef = useRef<boolean>(isSuspended);
+
+  useEffect(() => {
+    if (wasSuspendedRef.current && !isSuspended && pendingRestoreGridFocusRef.current) {
+      pendingRestoreGridFocusRef.current = false;
+      const targetRow = Math.max(
+        0,
+        Math.min(activeRowIndexRef.current, itemsLatestRef.current.length - 1),
+      );
+      const targetCol = lastColBeforeSuspendRef.current;
+      const timer = window.setTimeout(() => {
+        if (!isModalOpen()) {
+          detailGridRef.current?.scheduleFocusCell(targetRow, targetCol);
+        }
+      }, 20);
+      wasSuspendedRef.current = isSuspended;
+      return () => window.clearTimeout(timer);
+    }
+    wasSuspendedRef.current = isSuspended;
+  }, [isSuspended]);
+
+  const handleOpenWarehouseSlipFromRow = useCallback(() => {
+    if (isWarehouse || isSuspended || !isEditable || !onOpenWarehouseSlip) {
+      return;
+    }
+    const curr = itemsLatestRef.current;
+    const row = curr[activeRowIndexRef.current] ?? curr[activeRowIndex];
+    const sttPx = (row?.stt_px || "").trim();
+    if (!sttPx) {
+      setErrorMessage(
+        "Dòng đang chọn không gắn phiếu kho (chỉ mở được các dòng đã lấy từ kho).",
+      );
+      return;
+    }
+    setErrorMessage(null);
+    lastColBeforeSuspendRef.current =
+      detailGridRef.current?.getFocusedColumnIndex();
+    pendingRestoreGridFocusRef.current = true;
+    onOpenWarehouseSlip(sttPx);
+  }, [isWarehouse, isSuspended, isEditable, onOpenWarehouseSlip, activeRowIndex]);
+
   useVoucherShortcuts({
     isEditable,
     isSuspended,
@@ -1423,6 +1641,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
     handleRedo,
     handleOpenPriceCalc,
     onOpenAccountPicker: () => setShowAccountPicker(true),
+    onOpenWarehouseSlip: handleOpenWarehouseSlipFromRow,
     maDtInputRef,
   });
 
@@ -1513,7 +1732,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-[100dvh] lg:h-full w-full bg-white overflow-hidden">
+    <div className="flex flex-col h-full min-h-0 w-full bg-white overflow-hidden">
       <VoucherFormHeaderBar
         isWarehouse={isWarehouse}
         isReturn={isReturn}
@@ -1544,7 +1763,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
         }}
       />
 
-      <div className="flex-1 min-h-0 flex flex-col overflow-y-auto md:overflow-hidden">
+      <div className="flex-1 min-h-0 min-w-0 flex flex-col overflow-y-auto md:overflow-hidden">
       <VoucherMasterSection
         isWarehouse={isWarehouse}
         isReturn={isReturn}
@@ -1688,7 +1907,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
 
       {/* ===== Main Data Grid ===== */}
       <div
-        className="flex-1 md:overflow-hidden bg-white relative"
+        className="flex-1 min-w-0 md:overflow-hidden bg-white relative"
         data-purpose="ledger-table-container"
       >
         <DetailGrid

@@ -140,7 +140,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
       >
         {/* Ngày + Số phiếu */}
         <div className="grid grid-cols-2 gap-2">
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-bold text-neutral-700 mb-0.5">
               Ngày chứng từ
             </label>
@@ -148,7 +148,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
               <input
                 ref={ngayCtInputRef}
                 type="date"
-                className={`erp-input w-full h-9 font-mono font-semibold ${
+                className={`erp-input w-full h-8 font-mono font-semibold ${
                   invalidField === "ngayCt" ? "erp-input-danger" : ""
                 }`}
                 value={ngayCt}
@@ -159,21 +159,21 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
               />
             ) : (
               <input
-                className={readonlyField + " h-9"}
+                className={readonlyField + " h-8"}
                 value={formatDate(ngayCt)}
                 readOnly
               />
             )}
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-bold text-neutral-700 mb-0.5">
               Số phiếu
             </label>
             {isEditable ? (
               <input
                 ref={soCtInputRef}
-                className="erp-input w-full h-9 font-mono font-bold text-primary-700 bg-white border-primary-300 uppercase"
+                className="erp-input w-full h-8 font-mono font-bold text-primary-700 bg-white border-primary-300 uppercase"
                 value={soCt}
                 onChange={(e) => {
                   const val = e.target.value;
@@ -186,7 +186,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
               />
             ) : (
               <input
-                className="erp-input w-full h-9 font-mono font-bold text-primary-700 bg-neutral-100 border-neutral-200 uppercase"
+                className="erp-input w-full h-8 font-mono font-bold text-primary-700 bg-neutral-100 border-neutral-200 uppercase"
                 value={soCt || "—"}
                 readOnly
               />
@@ -224,7 +224,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
           </div>
 
           <div className="grid grid-cols-12 gap-2">
-            <div className="col-span-5">
+            <div className="col-span-5 min-w-0">
               {isEditable ? (
                 <Autocomplete
                   inputRef={maDtInputRef}
@@ -260,7 +260,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                   openOnTypeOnly
                   debounceMs={30}
                   maxResults={30}
-                  className={`h-9 font-mono font-bold uppercase ${
+                  className={`h-8 font-mono font-bold uppercase ${
                     maDtError || isOverDebtLimit || invalidField === "maDt"
                       ? "erp-input-danger"
                       : "text-primary-800"
@@ -268,17 +268,17 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                 />
               ) : (
                 <input
-                  className={`${disabledLookupField} h-9 font-mono font-bold`}
+                  className={`${disabledLookupField} h-8 font-mono font-bold`}
                   value={maDt}
                   readOnly
                 />
               )}
             </div>
-            <div className="col-span-7">
+            <div className="col-span-7 min-w-0">
               {isEditable ? (
                 <input
                   ref={tenDtInputRef}
-                  className={`erp-input w-full h-9 font-semibold text-neutral-800 bg-white border-neutral-300 ${
+                  className={`erp-input w-full h-8 font-semibold text-neutral-800 bg-white border-neutral-300 ${
                     isOverDebtLimit ? "erp-input-danger" : ""
                   }`}
                   value={tenDt || ""}
@@ -290,7 +290,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                 />
               ) : (
                 <input
-                  className={`${disabledLookupField} h-9 font-semibold text-neutral-800`}
+                  className={`${disabledLookupField} h-8 font-semibold text-neutral-800`}
                   value={tenDt || ""}
                   readOnly
                 />
@@ -300,11 +300,11 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
         </div>
 
         {/* Diễn giải + Nút Chọn phiếu xuất */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <input
             ref={dienGiaiInputRef}
             maxLength={128}
-            className={`erp-input flex-1 h-9 font-medium text-neutral-800 ${
+            className={`erp-input flex-1 min-w-0 h-8 font-medium text-neutral-800 ${
               isEditable
                 ? "bg-white border-neutral-300"
                 : "bg-neutral-100 border-neutral-200"
@@ -319,7 +319,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
               ref={pickupBtnRef}
               type="button"
               onClick={() => onOpenPickup(maDt, ngayCt)}
-              className="inline-flex items-center gap-1 px-2.5 h-9 rounded bg-secondary-50 text-secondary-700 border border-secondary-300 font-semibold text-xs whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 h-8 rounded bg-secondary-50 text-secondary-700 border border-secondary-300 font-semibold text-xs whitespace-nowrap shrink-0"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>{isReturn ? "Nhập lại" : "Phiếu xuất"}</span>
@@ -355,13 +355,13 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                 <input className={disabledLookupField + " h-8"} value={diaChi || ""} readOnly />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
                     Ông/Bà
                   </label>
                   <input className={disabledLookupField + " h-8"} value={ongBa || ""} readOnly />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
                     Bộ phận
                   </label>
@@ -373,7 +373,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
                     Xe
                   </label>
@@ -396,7 +396,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                     <input className={disabledLookupField + " h-8 font-mono"} value={maXe || ""} readOnly />
                   )}
                 </div>
-                <div>
+                <div className="min-w-0">
                   <label className="block text-[10px] font-semibold text-neutral-500 mb-0.5">
                     Tên xe
                   </label>
