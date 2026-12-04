@@ -64,6 +64,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
   onBack,
   onPrint,
   onViewDebt,
+  onViewDebtReconciliation,
   onOpenPickup,
   onOpenWarehouseSlip,
   onSaveSuccess,
@@ -1529,23 +1530,34 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
     }
   };
 
+  const openValidatedDebtDialog = useCallback(
+    (opener?: (maDt: string) => void) => {
+      if (!opener) return;
+      const candidate = (maDtValueRef.current || maDt || "")
+        .trim()
+        .toUpperCase();
+      if (!candidate || maDtError) {
+        opener("");
+        return;
+      }
+      void (async () => {
+        await initCustomerIndex();
+        const valid = isCustomerIndexReady()
+          ? Boolean(getCustomer(candidate))
+          : Boolean(tenDt.trim());
+        opener(valid ? candidate : "");
+      })();
+    },
+    [maDt, maDtError, tenDt],
+  );
+
   const openDebtLedger = useCallback(() => {
-    if (!onViewDebt) return;
-    const candidate = (maDtValueRef.current || maDt || "")
-      .trim()
-      .toUpperCase();
-    if (!candidate || maDtError) {
-      onViewDebt("");
-      return;
-    }
-    void (async () => {
-      await initCustomerIndex();
-      const valid = isCustomerIndexReady()
-        ? Boolean(getCustomer(candidate))
-        : Boolean(tenDt.trim());
-      onViewDebt(valid ? candidate : "");
-    })();
-  }, [maDt, maDtError, onViewDebt, tenDt]);
+    openValidatedDebtDialog(onViewDebt);
+  }, [openValidatedDebtDialog, onViewDebt]);
+
+  const openDebtReconciliation = useCallback(() => {
+    openValidatedDebtDialog(onViewDebtReconciliation);
+  }, [openValidatedDebtDialog, onViewDebtReconciliation]);
 
   const handleOpenPriceCalc = useCallback(() => {
     if (isWarehouse || isSuspended || !isEditable || items.length === 0) return;
@@ -1632,6 +1644,8 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
     activeRowIndex,
     onViewDebt,
     openDebtLedger,
+    onViewDebtReconciliation,
+    openDebtReconciliation,
     requestClose,
     handleSave,
     handleDeleteItem,
@@ -1751,6 +1765,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
         errorMessage={errorMessage}
         onPrint={onPrint}
         onViewDebt={onViewDebt}
+        onViewDebtReconciliation={onViewDebtReconciliation}
         onRequestClose={requestClose}
         onRestoreDraft={handleRestoreDraft}
         onDismissDraft={() => {
@@ -1813,6 +1828,8 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
         tenDtEditedRef={tenDtEditedRef}
         onViewDebt={onViewDebt}
         openDebtLedger={openDebtLedger}
+        onViewDebtReconciliation={onViewDebtReconciliation}
+        openDebtReconciliation={openDebtReconciliation}
         onOpenPickup={onOpenPickup}
         handleSelectCustomer={handleSelectCustomer}
         handleSelectXe={handleSelectXe}

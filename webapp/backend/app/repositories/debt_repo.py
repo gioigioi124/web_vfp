@@ -9,6 +9,9 @@ from app.schemas.debt import (
     DebtTransaction,
     DebtLedgerEntry,
     DebtLedgerResponse,
+    DebtReconciliationItem,
+    DebtReconciliationEntry,
+    DebtReconciliationResponse,
 )
 
 logger = logging.getLogger("app.repositories.debt")
@@ -334,17 +337,83 @@ class DebtRepository:
             transactions=transactions
         )
 
-    def get_customer_debt_ledger(
+    def _fetch_voucher_items_map(
+        self,
+        cur: Any,
+        stts: List[str],
+    ) -> dict[str, List[DebtReconciliationItem]]:
+        """Batch fetch CtBH0 item lines (READ-ONLY) for a list of voucher Stt keys."""
+        items_by_stt: dict[str, List[DebtReconciliationItem]] = {}
+        unique_stts = list(dict.fromkeys(s.strip() for s in stts if s and s.strip()))
+        if not unique_stts:
+            return items_by_stt
+
+        batch_size = 500
+        for i in range(0, len(unique_stts), batch_size):
+            chunk = unique_stts[i : i + batch_size]
+            placeholders = ",".join(["?"] * len(chunk))
+            items_sql = f"""
+                SELECT
+                    RTRIM(d.Stt) AS Stt,
+                    RTRIM(d.Stt0) AS Stt0,
+                    RTRIM(d.Ma_Vt) AS Ma_Vt,
+                    {self.fn_uni}(ISNULL(v.Ten_Vt, '')) AS Ten_Vt,
+                    {self.fn_uni}(COALESCE(NULLIF(d.Dvt_Ban, ''), NULLIF(d.Dvt, ''), '')) AS Dvt,
+                    ISNULL(d.So_Tam, 0) AS So_Tam,
+                    ISNULL(NULLIF(d.He_So8, 0), 1) AS He_So8,
+                    d.So_Luong9,
+                    d.So_Luong8,
+                    d.So_Luong,
+                    d.Gia_Nt2,
+                    d.Gia_Nt9,
+                    d.Tien_Nt2,
+                    d.Tien_Nt9,
+                    ISNULL(d.Chiet_Khau, 0) AS Chiet_Khau,
+                    ISNULL(d.Tien_Nt4, 0) AS Tien_Nt4
+                FROM {self.vp_db}.dbo.CtBH0 d WITH (NOLOCK)
+                LEFT JOIN {self.sys_db}.dbo.DmVt v WITH (NOLOCK) ON v.Ma_Vt = d.Ma_Vt
+                WHERE d.Stt IN ({placeholders})
+                ORDER BY d.Stt ASC, d.Stt0 ASC
+            """
+            try:
+                cur.execute(items_sql, chunk)
+                for r in cur.fetchall() or []:
+                    stt_val = (r[0] or "").strip()
+                    if not stt_val:
+                        continue
+                    so_luong = float(r[7] if r[7] is not None and r[7] != 0 else (r[8] if r[8] is not None and r[8] != 0 else (r[9] or 0.0)))
+                    don_gia_goc = float(r[11] or 0.0)
+                    don_gia = float(r[10]) if r[10] is not None else don_gia_goc
+                    thanh_tien = float(r[12]) if r[12] is not None else float(r[13] or 0.0)
+                    items_by_stt.setdefault(stt_val, []).append(
+                        DebtReconciliationItem(
+                            stt0=(r[1] or "").strip(),
+                            ma_vt=(r[2] or "").strip(),
+                            ten_vt=(r[3] or "").strip(),
+                            dvt=(r[4] or "").strip(),
+                            so_tam=float(r[5] or 0.0),
+                            he_so8=float(r[6] or 1.0),
+                            so_luong=so_luong,
+                            don_gia=don_gia,
+                            thanh_tien=thanh_tien,
+                            chiet_khau=float(r[14] or 0.0),
+                            don_gia_goc=don_gia_goc,
+                            tien_ck=float(r[15] or 0.0),
+                        )
+                    )
+            except Exception as e:
+                logger.warning(f"Error querying CtBH0 items batch for debt reconciliation: {e}")
+        return items_by_stt
+
+    def _query_ledger_period(
         self,
         ma_dt: str = "",
         ngay_bd: Optional[str] = None,
         ngay_kt: Optional[str] = None,
         tk: str = "131",
-    ) -> DebtLedgerResponse:
-        """
-        Sổ chi tiết công nợ phải thu theo khoảng ngày (Dư đầu kỳ, phát sinh trong kỳ, dư cuối kỳ).
-        100% READ-ONLY (SELECT only).
-        """
+        include_items: bool = False,
+    ) -> tuple[dict[str, Any], List[DebtLedgerEntry], dict[str, List[DebtReconciliationItem]]]:
+        """Shared READ-ONLY query for SoCai period balances & entries (with optional CtBH0 items)."""
         import calendar
         from datetime import date
 
@@ -356,21 +425,23 @@ class DebtRepository:
         tk_clean = (tk or "131").strip() or "131"
         tk_param = f"{tk_clean}%"
 
+        meta: dict[str, Any] = {
+            "ma_dt": clean_ma_dt,
+            "ten_dt": "",
+            "gioi_han": 0.0,
+            "tk": tk_clean,
+            "ngay_bd": start_str,
+            "ngay_kt": end_str,
+            "du_dau": 0.0,
+            "tong_ps_tang": 0.0,
+            "tong_ps_giam": 0.0,
+            "du_cuoi": 0.0,
+        }
         if not clean_ma_dt:
-            return DebtLedgerResponse(
-                ma_dt="",
-                ten_dt="",
-                tk=tk_clean,
-                ngay_bd=start_str,
-                ngay_kt=end_str,
-            )
+            return meta, [], {}
 
-        ten_dt = ""
-        gioi_han = 0.0
-        du_dau = 0.0
         entries: List[DebtLedgerEntry] = []
-        tong_ps_tang = 0.0
-        tong_ps_giam = 0.0
+        items_by_stt: dict[str, List[DebtReconciliationItem]] = {}
 
         # SARGable opening balance: tách riêng nhánh Nợ & Có thay vì OR trên 2 cặp cột khác nhau
         opening_sql = f"""
@@ -435,8 +506,8 @@ class DebtRepository:
                     r = cur.fetchone()
                     if r:
                         if r[0]:
-                            ten_dt = r[0].strip()
-                        gioi_han = float(r[1] or 0.0)
+                            meta["ten_dt"] = r[0].strip()
+                        meta["gioi_han"] = float(r[1] or 0.0)
                 except Exception as e:
                     logger.warning(f"Error querying DmDt in debt ledger: {e}")
 
@@ -450,7 +521,7 @@ class DebtRepository:
                 )
                 r_open = cur.fetchone()
                 if r_open:
-                    du_dau = float(r_open[0] or 0.0)
+                    meta["du_dau"] = float(r_open[0] or 0.0)
 
                 cur.execute(
                     ledger_sql,
@@ -459,19 +530,24 @@ class DebtRepository:
                         start_str, end_str, tk_param, clean_ma_dt,
                     ],
                 )
-                running_balance = du_dau
+                running_balance = meta["du_dau"]
+                tong_ps_tang = 0.0
+                tong_ps_giam = 0.0
+                candidate_stts: List[str] = []
                 for row in cur.fetchall():
                     ps_tang = float(row[5] or 0.0)
                     ps_giam = float(row[6] or 0.0)
                     if ps_tang == 0 and ps_giam == 0:
                         continue
+                    stt_val = (row[0] or "").strip()
+                    ma_ct_val = (row[1] or "").strip()
                     tong_ps_tang += ps_tang
                     tong_ps_giam += ps_giam
                     running_balance += ps_tang - ps_giam
                     entries.append(
                         DebtLedgerEntry(
-                            stt=(row[0] or "").strip(),
-                            ma_ct=(row[1] or "").strip(),
+                            stt=stt_val,
+                            ma_ct=ma_ct_val,
                             ngay_ct=row[2].strftime("%Y-%m-%d") if row[2] else "",
                             so_ct=(row[3] or "").strip(),
                             dien_giai=(row[4] or "").strip(),
@@ -480,27 +556,99 @@ class DebtRepository:
                             luy_ke=running_balance,
                         )
                     )
+                    if include_items and stt_val:
+                        candidate_stts.append(stt_val)
+
+                meta["tong_ps_tang"] = tong_ps_tang
+                meta["tong_ps_giam"] = tong_ps_giam
+                if include_items and candidate_stts:
+                    items_by_stt = self._fetch_voucher_items_map(cur, candidate_stts)
         except Exception as e:
             logger.warning(f"Error querying debt ledger ({clean_ma_dt}): {e}")
 
-        du_cuoi = du_dau + tong_ps_tang - tong_ps_giam
+        meta["du_cuoi"] = meta["du_dau"] + meta["tong_ps_tang"] - meta["tong_ps_giam"]
+        return meta, entries, items_by_stt
 
+    def get_customer_debt_ledger(
+        self,
+        ma_dt: str = "",
+        ngay_bd: Optional[str] = None,
+        ngay_kt: Optional[str] = None,
+        tk: str = "131",
+    ) -> DebtLedgerResponse:
+        """
+        Sổ chi tiết công nợ phải thu theo khoảng ngày (Dư đầu kỳ, phát sinh trong kỳ, dư cuối kỳ).
+        100% READ-ONLY (SELECT only).
+        """
+        meta, entries, _ = self._query_ledger_period(
+            ma_dt=ma_dt, ngay_bd=ngay_bd, ngay_kt=ngay_kt, tk=tk, include_items=False
+        )
+        du_dau = meta["du_dau"]
+        du_cuoi = meta["du_cuoi"]
         return DebtLedgerResponse(
-            ma_dt=clean_ma_dt,
-            ten_dt=ten_dt,
-            gioi_han=gioi_han,
-            tk=tk_clean,
-            ngay_bd=start_str,
-            ngay_kt=end_str,
+            ma_dt=meta["ma_dt"],
+            ten_dt=meta["ten_dt"],
+            gioi_han=meta["gioi_han"],
+            tk=meta["tk"],
+            ngay_bd=meta["ngay_bd"],
+            ngay_kt=meta["ngay_kt"],
             du_dau=du_dau,
             du_dau_tang=du_dau if du_dau > 0 else 0.0,
             du_dau_giam=-du_dau if du_dau < 0 else 0.0,
-            tong_ps_tang=tong_ps_tang,
-            tong_ps_giam=tong_ps_giam,
+            tong_ps_tang=meta["tong_ps_tang"],
+            tong_ps_giam=meta["tong_ps_giam"],
             du_cuoi=du_cuoi,
             du_cuoi_tang=du_cuoi if du_cuoi > 0 else 0.0,
             du_cuoi_giam=-du_cuoi if du_cuoi < 0 else 0.0,
             entries=entries,
+        )
+
+    def get_customer_debt_reconciliation(
+        self,
+        ma_dt: str = "",
+        ngay_bd: Optional[str] = None,
+        ngay_kt: Optional[str] = None,
+        tk: str = "131",
+    ) -> DebtReconciliationResponse:
+        """
+        Đối chiếu công nợ chi tiết kèm từng dòng hàng hóa (CtBH0) của các chứng từ trong kỳ.
+        100% READ-ONLY (SELECT only).
+        """
+        meta, base_entries, items_by_stt = self._query_ledger_period(
+            ma_dt=ma_dt, ngay_bd=ngay_bd, ngay_kt=ngay_kt, tk=tk, include_items=True
+        )
+        du_dau = meta["du_dau"]
+        du_cuoi = meta["du_cuoi"]
+        attached_stts: set[str] = set()
+        recon_entries: List[DebtReconciliationEntry] = []
+        for entry in base_entries:
+            stt_val = (entry.stt or "").strip()
+            entry_items: List[DebtReconciliationItem] = []
+            if stt_val and stt_val not in attached_stts:
+                entry_items = items_by_stt.get(stt_val, [])
+                attached_stts.add(stt_val)
+            recon_entries.append(
+                DebtReconciliationEntry(
+                    **entry.model_dump(),
+                    items=entry_items,
+                )
+            )
+        return DebtReconciliationResponse(
+            ma_dt=meta["ma_dt"],
+            ten_dt=meta["ten_dt"],
+            gioi_han=meta["gioi_han"],
+            tk=meta["tk"],
+            ngay_bd=meta["ngay_bd"],
+            ngay_kt=meta["ngay_kt"],
+            du_dau=du_dau,
+            du_dau_tang=du_dau if du_dau > 0 else 0.0,
+            du_dau_giam=-du_dau if du_dau < 0 else 0.0,
+            tong_ps_tang=meta["tong_ps_tang"],
+            tong_ps_giam=meta["tong_ps_giam"],
+            du_cuoi=du_cuoi,
+            du_cuoi_tang=du_cuoi if du_cuoi > 0 else 0.0,
+            du_cuoi_giam=-du_cuoi if du_cuoi < 0 else 0.0,
+            entries=recon_entries,
         )
 
 

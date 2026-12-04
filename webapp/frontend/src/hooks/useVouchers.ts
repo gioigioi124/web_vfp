@@ -157,6 +157,7 @@ export function useVouchers(initialMode: VoucherMode = "sales") {
   const [isPrintOpen, setIsPrintOpen] = useState<boolean>(false);
   const [isPickupOpen, setIsPickupOpen] = useState<boolean>(false);
   const [isDebtOpen, setIsDebtOpen] = useState<boolean>(false);
+  const [isDebtReconOpen, setIsDebtReconOpen] = useState<boolean>(false);
   const [printStts, setPrintStts] = useState<string[]>([]);
   const [printInGia, setPrintInGia] = useState<"1" | "0" | undefined>(undefined);
   const [printCopies, setPrintCopies] = useState<number>(1);
@@ -754,6 +755,11 @@ export function useVouchers(initialMode: VoucherMode = "sales") {
     setIsDebtOpen(true);
   };
 
+  const handleOpenDebtRecon = (maDt: string) => {
+    setDebtMaDt(maDt);
+    setIsDebtReconOpen(true);
+  };
+
   const setVoucherMode = useCallback(
     (mode: VoucherMode) => {
       if (mode === voucherMode) return;
@@ -811,7 +817,10 @@ export function useVouchers(initialMode: VoucherMode = "sales") {
     setIsPickupOpen,
     isDebtOpen,
     setIsDebtOpen,
+    isDebtReconOpen,
+    setIsDebtReconOpen,
     debtMaDt,
     handleOpenDebt,
+    handleOpenDebtRecon,
   };
 }

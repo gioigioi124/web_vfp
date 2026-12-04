@@ -13,6 +13,7 @@ import { isModalOpen } from "../../lib/modalLock";
 import { CashDetailGrid } from "./CashDetailGrid";
 import { ReadOnlyGridInput } from "../detail-grid/ReadOnlyGridCell";
 import { useExcelGridNav } from "../ui/useExcelGridNav";
+import { Button } from "../ui/Button";
 import {
   Check,
   ChevronLeft,
@@ -25,7 +26,7 @@ import {
 } from "lucide-react";
 
 const SPLIT_STORAGE_KEY = "cashVoucherList.splitRatio";
-const DEFAULT_SPLIT_RATIO = 0.56;
+const DEFAULT_SPLIT_RATIO = 0.54;
 
 function loadSplitRatio(): number {
   try {
@@ -88,6 +89,9 @@ export const CashVoucherList: React.FC<CashVoucherListProps> = React.memo(
       vouchers.find((v) => v.stt === selectedStt) || vouchers[vouchers.length - 1];
 
     const handleSplitterPointerDown = useCallback((e: React.PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("button, a, input, select, textarea")) return;
       e.preventDefault();
       const root = rootRef.current;
       if (!root) return;
@@ -422,20 +426,20 @@ export const CashVoucherList: React.FC<CashVoucherListProps> = React.memo(
     return (
       <div
         ref={rootRef}
-        className={`h-full w-full flex flex-col overflow-hidden bg-surface ${
+        className={`flex flex-col h-full w-full bg-surface min-h-0 overflow-hidden ${
           isDraggingSplit ? "select-none cursor-row-resize" : ""
         }`}
       >
         {/* Top Master Grid */}
         <section
-          style={{ height: `${splitRatio * 100}%` }}
-          className="min-h-[140px] flex flex-col overflow-hidden bg-white"
+          style={{ flexBasis: `${Math.round(splitRatio * 1000) / 10}%` }}
+          className="shrink-0 grow-0 flex flex-col min-h-[120px] bg-white border-b border-neutral-300 overflow-hidden"
         >
-          <div ref={masterScrollRef} className="flex-1 overflow-auto">
-            <table className="w-full border-collapse xl-grid table-sticky-header text-xs">
-              <thead>
+          <div ref={masterScrollRef} className="flex-1 overflow-auto table-sticky-header">
+            <table className="w-full text-left dense-table border-collapse text-[12.5px] xl-grid">
+              <thead className="sticky top-0 z-10 bg-neutral-100 [&_th]:bg-neutral-100 text-neutral-600 font-semibold text-[11px] uppercase tracking-wider select-none border-b border-neutral-300">
                 <tr>
-                  <th className="vfp-header w-8 text-center">
+                  <th className="py-1 px-2 border-r border-neutral-300 w-8 text-center">
                     <input
                       type="checkbox"
                       checked={allMarked}
@@ -444,21 +448,21 @@ export const CashVoucherList: React.FC<CashVoucherListProps> = React.memo(
                       title="Chọn / Bỏ chọn tất cả (Ctrl+A / Ctrl+U)"
                     />
                   </th>
-                  <th className="vfp-header w-14 text-center">Loại</th>
-                  <th className="vfp-header w-24">Ngày CT</th>
-                  <th className="vfp-header w-24">Số CT</th>
-                  <th className="vfp-header w-28">Mã ĐT</th>
-                  <th className="vfp-header min-w-[180px]">Tên đối tượng / Đơn vị</th>
-                  <th className="vfp-header min-w-[140px]">{config.personLabel}</th>
-                  <th className="vfp-header min-w-[220px]">Diễn giải</th>
-                  <th className="vfp-header w-20 text-center">TK chính</th>
-                  <th className="vfp-header w-20 text-center">TK ĐƯ</th>
-                  <th className="vfp-header w-32 text-right">Tổng tiền</th>
-                  <th className="vfp-header w-16 text-center">TT</th>
-                  <th className="vfp-header w-20 text-center">Người lập</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-14 text-center">Loại</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-24">Ngày CT</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-24">Số CT</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-28">Mã ĐT</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 min-w-[180px]">Tên đối tượng / Đơn vị</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 min-w-[140px]">{config.personLabel}</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 min-w-[220px]">Diễn giải</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-20 text-center">TK chính</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-20 text-center">TK ĐƯ</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-32 text-right">Tổng tiền</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-16 text-center">TT</th>
+                  <th className="py-1 px-2 border-r border-neutral-300 w-20 text-center">Người lập</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-neutral-200 font-sans">
                 {loading && vouchers.length === 0 ? (
                   <tr>
                     <td colSpan={13} className="py-12 text-center text-neutral-500">
@@ -643,101 +647,142 @@ export const CashVoucherList: React.FC<CashVoucherListProps> = React.memo(
                 )}
               </tbody>
             </table>
-          </div>
-
-          {/* Summary & Pagination Bar */}
-          <div className="bg-neutral-100 border-t border-neutral-300 px-3 py-1 flex items-center justify-between text-[11px] shrink-0">
-            <div className="flex items-center gap-3">
-              <span className="text-neutral-600">
-                Tổng cộng:{" "}
-                <b className="font-mono text-neutral-900">
-                  {pagination.total_records}
-                </b>{" "}
-                chứng từ
-              </span>
-              {markedStts && markedStts.size > 0 && (
-                <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
-                  Đang chọn: {markedStts.size}
-                </span>
-              )}
-              <span className="text-neutral-400">|</span>
-              <span className="text-neutral-700">
-                Tổng phát sinh:{" "}
-                <b className="font-mono text-primary-800 text-xs">
-                  {formatCurrency(summary.total_ttien_nt0 || summary.total_ttien_nt || 0, "VND")} ₫
-                </b>
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={pagination.page <= 1}
-                onClick={() => onChangePage(pagination.page - 1)}
-                className="p-1 rounded border border-neutral-300 bg-white hover:bg-neutral-50 disabled:opacity-40 cursor-pointer"
-                title="Trang trước"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <span className="font-mono text-neutral-700 px-1">
-                Trang {pagination.page}/{pagination.total_pages}
-              </span>
-              <button
-                type="button"
-                disabled={!pagination.has_next}
-                onClick={() => onChangePage(pagination.page + 1)}
-                className="p-1 rounded border border-neutral-300 bg-white hover:bg-neutral-50 disabled:opacity-40 cursor-pointer"
-                title="Trang sau"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+            {!loading && vouchers.length > 0 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none select-none"
+                style={{ height: "calc((100% - 26px) / 3)", minHeight: "48px" }}
+              />
+            )}
           </div>
         </section>
 
-        {/* Draggable Splitter */}
+        {/* Draggable Splitter + Summary + Pagination Bar */}
         <div
           onPointerDown={handleSplitterPointerDown}
-          className="h-5 bg-neutral-200 hover:bg-primary-100 border-y border-neutral-300 flex items-center justify-between px-3 cursor-row-resize touch-none shrink-0 text-[11px] text-neutral-600 select-none"
-          title="Kéo để thay đổi tỷ lệ danh sách / chi tiết"
+          onDoubleClick={() => {
+            setSplitRatio(DEFAULT_SPLIT_RATIO);
+            try {
+              window.localStorage.setItem(
+                SPLIT_STORAGE_KEY,
+                String(DEFAULT_SPLIT_RATIO),
+              );
+            } catch {
+              /* ignore */
+            }
+          }}
+          title="Kéo lên/xuống để chỉnh chiều cao danh sách chứng từ (nháy đúp để đặt lại)"
+          className="bg-gradient-to-r from-neutral-200 via-neutral-100 to-neutral-200 hover:from-primary-100 hover:via-neutral-100 hover:to-primary-100 px-2.5 py-0.5 flex items-center justify-between gap-2 border-y border-neutral-300 flex-shrink-0 cursor-row-resize touch-none transition-colors"
         >
-          <div className="flex items-center gap-2 min-w-0">
-            <Info className="w-3.5 h-3.5 text-primary-700 shrink-0" />
-            <span className="truncate font-medium">
-              Chi tiết hạch toán{" "}
+          <div className="flex items-center gap-2 text-xs text-neutral-700 min-w-0 truncate">
+            <GripHorizontal className="w-3.5 h-3.5 text-neutral-400 flex-shrink-0" />
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              onDoubleClick={(e) => e.stopPropagation()}
+              className="flex items-center gap-1.5 min-w-0 truncate cursor-default"
+            >
+              <Info className="w-3.5 h-3.5 text-primary-600 flex-shrink-0" />
               {activeVoucher ? (
-                <>
-                  · Số CT:{" "}
-                  <b className="font-mono text-primary-800">{activeVoucher.so_ct}</b>{" "}
-                  ({formatDate(activeVoucher.ngay_ct)})
-                </>
+                <span className="truncate">
+                  <strong className="font-mono text-primary-800">
+                    [{activeVoucher.so_ct}]
+                  </strong>{" "}
+                  {activeVoucher.ten_dt0 || activeVoucher.ma_dt0}
+                  {activeVoucher.dien_giai0 ? (
+                    <span className="text-neutral-500"> · {activeVoucher.dien_giai0}</span>
+                  ) : null}
+                  {activeVoucher.ngay_ct ? (
+                    <span className="text-neutral-500">
+                      {" "}
+                      ({formatDate(activeVoucher.ngay_ct)})
+                    </span>
+                  ) : null}
+                </span>
               ) : (
-                "(chưa chọn phiếu)"
+                <span className="text-neutral-500">
+                  Chi tiết hạch toán (chọn chứng từ)
+                </span>
               )}
-            </span>
+            </div>
           </div>
-          <GripHorizontal className="w-4 h-4 text-neutral-400 shrink-0" />
-          <div className="text-[10px] text-neutral-500">
-            Nhấn <kbd className="text-[9px] py-0">Enter</kbd> hoặc click đúp để sửa phiếu
+
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-2 text-[11px] flex-shrink-0 cursor-default"
+          >
+            <span className="text-neutral-600">
+              Tổng:{" "}
+              <strong className="font-mono text-neutral-900">
+                {pagination.total_records}
+              </strong>
+            </span>
+            {markedStts && markedStts.size > 0 && (
+              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
+                Chọn: {markedStts.size}
+              </span>
+            )}
+            <span className="text-neutral-300">|</span>
+            <span className="text-neutral-600">
+              Tổng lọc:{" "}
+              <strong className="font-mono text-primary-800">
+                {formatCurrency(
+                  summary.total_ttien_nt0 || summary.total_ttien_nt || 0,
+                  "VND",
+                )}{" "}
+                ₫
+              </strong>
+            </span>
+            <span className="text-neutral-300">|</span>
+            <span className="text-neutral-600">
+              Trang {pagination.page} / {pagination.total_pages}
+            </span>
+            <div className="flex items-center gap-0.5">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-5 px-1.5"
+                disabled={pagination.page <= 1}
+                onClick={() => onChangePage(pagination.page - 1)}
+                title="Trang trước"
+              >
+                <ChevronLeft className="w-3 h-3" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-5 px-1.5"
+                disabled={!pagination.has_next}
+                onClick={() => onChangePage(pagination.page + 1)}
+                title="Trang sau"
+              >
+                <ChevronRight className="w-3 h-3" />
+              </Button>
+            </div>
           </div>
         </div>
 
         {/* Bottom Detail Grid */}
-        <section className="flex-1 min-h-[100px] flex flex-col overflow-hidden bg-white relative">
+        <section className="flex-1 min-h-[120px] flex flex-col overflow-hidden bg-white relative">
           {detailLoading && (
-            <div className="absolute top-1 right-2 z-20 text-[11px] text-primary-700 bg-white/90 px-2 py-0.5 rounded border border-primary-200 shadow-sm flex items-center gap-1">
-              <RefreshCw className="w-3 h-3 animate-spin" />
-              <span>Đang tải...</span>
+            <div className="absolute top-0 inset-x-0 z-20 h-0.5 bg-primary-200 overflow-hidden pointer-events-none">
+              <div className="h-full w-1/3 bg-primary-600 animate-pulse" />
             </div>
           )}
-          <CashDetailGrid
-            items={detailItems}
-            config={config}
-            currency={activeVoucher?.ma_tte || "VND"}
-            embedded
-            variant="list"
-            editable={false}
-          />
+          <div
+            className={`flex-1 min-h-0 flex flex-col overflow-hidden transition-opacity duration-100 ${
+              detailLoading ? "opacity-60" : "opacity-100"
+            }`}
+          >
+            <CashDetailGrid
+              items={detailItems}
+              config={config}
+              currency={activeVoucher?.ma_tte || "VND"}
+              embedded
+              variant="list"
+              editable={false}
+            />
+          </div>
         </section>
       </div>
     );

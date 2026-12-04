@@ -3,7 +3,10 @@ import { Plus, Trash2 } from "lucide-react";
 import { CashVoucherDetail } from "../../types/cashVoucher";
 import { CashVoucherModuleConfig } from "../../config/accountingModules";
 import { getBoPhan, getTaiKhoan } from "../../lib/catalogCache";
-import { getCustomer } from "../../lib/customerIndex";
+import {
+  CUSTOMER_AUTOCOMPLETE_PROPS,
+  getCustomer,
+} from "../../lib/customerIndex";
 import { formatCurrency, parseNumberInput } from "../../lib/format";
 import { Autocomplete, AutocompleteOption } from "../ui/Autocomplete";
 
@@ -330,9 +333,7 @@ export const MobileCashDetailList: React.FC<MobileCashDetailListProps> = ({
                       value={item.ma_dt || ""}
                       placeholder="Mã ĐT"
                       fetcher={fetchDtOptions}
-                      openOnTypeOnly
-                      debounceMs={25}
-                      maxResults={30}
+                      {...CUSTOMER_AUTOCOMPLETE_PROPS}
                       onChange={(v) =>
                         onChangeItem?.(idx, { ...item, ma_dt: v, ten_dt: "" }, "ma_dt")
                       }

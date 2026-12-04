@@ -5,7 +5,6 @@ import { VoucherForm } from "./VoucherForm";
 import { useModalLock } from "../lib/modalLock";
 import { Button } from "./ui/Button";
 import { AutocompleteOption } from "./ui/Autocomplete";
-import { arrowDir } from "./ui/excelCell";
 import {
   initCustomerIndex,
   searchCustomers,
@@ -29,6 +28,7 @@ import {
 } from "./debt/debtUtils";
 import { DebtFilterToolbar } from "./debt/DebtFilterToolbar";
 import { DebtLedgerTable } from "./debt/DebtLedgerTable";
+import { useDebtGridNavigation } from "./debt/useDebtGridNavigation";
 
 interface DebtPanelProps {
   isOpen: boolean;
@@ -342,126 +342,16 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
     viewVoucher,
   ]);
 
-  const ensureRowElementVisible = useCallback((row: HTMLTableRowElement) => {
-    const container = gridScrollRef.current;
-    if (!container) return;
-    const headerHeight = gridHeadRef.current
-      ? gridHeadRef.current.getBoundingClientRect().height
-      : 0;
-    const cRect = container.getBoundingClientRect();
-    const rRect = row.getBoundingClientRect();
-    const visibleTop = cRect.top + headerHeight;
-    const visibleBottom = cRect.top + container.clientHeight;
-    if (rRect.top < visibleTop) {
-      container.scrollTop -= visibleTop - rRect.top;
-    } else if (rRect.bottom > visibleBottom) {
-      container.scrollTop += rRect.bottom - visibleBottom;
-    }
-  }, []);
-
-  const focusRowCol = useCallback((row: HTMLTableRowElement, colIdx: number) => {
-    const td = row.children[colIdx] as HTMLElement | undefined;
-    const input =
-      td?.querySelector<HTMLInputElement>("input") ||
-      row.querySelector<HTMLInputElement>("input");
-    if (input) {
-      input.focus({ preventScroll: true });
-      input.select();
-    }
-  }, []);
-
-  const handleCellCopy = useCallback(
-    (e: React.ClipboardEvent<HTMLInputElement>) => {
-      const el = e.currentTarget;
-      if (el.selectionStart === el.selectionEnd && el.value) {
-        e.clipboardData.setData("text/plain", el.value);
-        e.preventDefault();
-      }
-    },
-    [],
-  );
-
-  const handleCellKeyDown = useCallback(
-    (
-      e: React.KeyboardEvent<HTMLInputElement>,
-      colIdx: number,
-      entry?: DebtLedgerEntry,
-    ) => {
-      if (
-        e.key === "Enter" &&
-        !e.ctrlKey &&
-        !e.shiftKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        entry
-      ) {
-        e.preventDefault();
-        e.stopPropagation();
+  const { handleCellCopy, handleCellKeyDown } =
+    useDebtGridNavigation<DebtLedgerEntry>({
+      tableRef,
+      gridScrollRef,
+      gridHeadRef,
+      onSelectRowKey: setSelectedRowKey,
+      onOpenEntry: (entry) => {
         void handleOpenEntryVoucher(entry);
-        return;
-      }
-      const dir = arrowDir(e.key);
-      const tr = e.currentTarget.closest("tr") as HTMLTableRowElement | null;
-      if (!tr) return;
-
-      if (dir === "up" || dir === "down") {
-        e.preventDefault();
-        e.stopPropagation();
-        const allRows = Array.from(
-          tableRef.current?.querySelectorAll<HTMLTableRowElement>(
-            "tr[data-grid-row='true']",
-          ) || [],
-        );
-        const curRowIdx = allRows.indexOf(tr);
-        if (curRowIdx < 0) return;
-        const nextIdx =
-          dir === "down"
-            ? Math.min(curRowIdx + 1, allRows.length - 1)
-            : Math.max(curRowIdx - 1, 0);
-        const nextTr = allRows[nextIdx];
-        if (!nextTr) return;
-        const nextKey = nextTr.getAttribute("data-row-key");
-        if (nextKey) setSelectedRowKey(nextKey);
-        focusRowCol(nextTr, colIdx);
-        ensureRowElementVisible(nextTr);
-        return;
-      }
-
-      if (dir === "left" || dir === "right" || e.key === "Tab") {
-        e.preventDefault();
-        e.stopPropagation();
-        const rowInputs = Array.from(
-          tr.querySelectorAll<HTMLInputElement>("input:not([disabled])"),
-        );
-        const cur = rowInputs.indexOf(e.currentTarget);
-        if (cur < 0) return;
-        const forward = dir === "right" || (e.key === "Tab" && !e.shiftKey);
-        const target = forward ? cur + 1 : cur - 1;
-        if (target >= 0 && target < rowInputs.length) {
-          rowInputs[target].focus({ preventScroll: true });
-          rowInputs[target].select();
-          return;
-        }
-        if (e.key === "Tab") {
-          const allRows = Array.from(
-            tableRef.current?.querySelectorAll<HTMLTableRowElement>(
-              "tr[data-grid-row='true']",
-            ) || [],
-          );
-          const curRowIdx = allRows.indexOf(tr);
-          const nextRowIdx = curRowIdx + (forward ? 1 : -1);
-          const nextTr = allRows[nextRowIdx];
-          if (nextTr) {
-            const nextKey = nextTr.getAttribute("data-row-key");
-            if (nextKey) setSelectedRowKey(nextKey);
-            focusRowCol(nextTr, forward ? 1 : 7);
-            ensureRowElementVisible(nextTr);
-          }
-        }
-      }
-    },
-    [ensureRowElementVisible, focusRowCol, handleOpenEntryVoucher],
-  );
+      },
+    });
 
   if (!isOpen) return null;
 
@@ -569,7 +459,12 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
         />
 
         {/* ===== Compact Modal Footer matching PickupDialog/FilterDialog ===== */}
-        <footer className="bg-neutral-100 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-300 shrink-0 select-none text-xs pb-safe">
+        <footer
+          className="bg-neutral-100 px-3.5 md:px-4 pt-2.5 pb-2.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-neutral-300 shrink-0 select-none text-xs"
+          style={{
+            paddingBottom: "max(0.625rem, env(safe-area-inset-bottom, 0px))",
+          }}
+        >
           <div className="flex items-center gap-2 text-neutral-600 min-w-0 truncate">
             <span className="font-semibold text-neutral-800 shrink-0">
               {entries.length} CT
@@ -608,11 +503,11 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               variant="outline"
               size="sm"
-              className="h-9 md:h-auto border-primary-300 bg-primary-50 hover:bg-primary-100 text-primary-800 disabled:opacity-45"
+              className="h-9 md:h-8 px-2.5 md:px-3 border-primary-300 bg-primary-50 hover:bg-primary-100 text-primary-800 disabled:opacity-45"
               disabled={!selectedEntry || loadingVoucher}
               onClick={() => void handleOpenEntryVoucher(selectedEntry)}
               type="button"
@@ -631,7 +526,7 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
             <Button
               variant="outline"
               size="sm"
-              className="h-9 md:h-auto border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
+              className="h-9 md:h-8 px-2.5 md:px-3 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
               onClick={handleExportExcel}
               type="button"
               title="Xuất Excel UTF-8 CSV (Ctrl+E)"
@@ -646,7 +541,7 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
             <Button
               variant="outline"
               size="sm"
-              className="h-9 md:h-auto"
+              className="h-9 md:h-8 px-2.5 md:px-3"
               onClick={onClose}
               type="button"
               title="Đóng (Esc)"

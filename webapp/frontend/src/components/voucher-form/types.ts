@@ -13,6 +13,7 @@ export interface VoucherFormProps {
   onBack: () => void;
   onPrint?: () => void;
   onViewDebt?: (maDt: string) => void;
+  onViewDebtReconciliation?: (maDt: string) => void;
   onOpenPickup?: (maDt?: string, ngayCt?: string) => void;
   onOpenWarehouseSlip?: (sttPx: string) => void;
   onSaveSuccess?: (stt: string, savedVoucher?: VoucherFullDetail) => void;

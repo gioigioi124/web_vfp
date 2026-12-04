@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, CreditCard, FileText, SlidersHorizontal } from 
 import { formatCurrency, formatDate } from "../../lib/format";
 import { useIsMobile } from "../../hooks/useViewport";
 import { Autocomplete, AutocompleteOption } from "../ui/Autocomplete";
+import { CUSTOMER_AUTOCOMPLETE_PROPS } from "../../lib/customerIndex";
 import {
   clampField,
   DebtInfoSummary,
@@ -58,6 +59,8 @@ export interface VoucherMasterSectionProps {
   // Handlers & fetchers
   onViewDebt?: (maDt: string) => void;
   openDebtLedger: () => void;
+  onViewDebtReconciliation?: (maDt: string) => void;
+  openDebtReconciliation: () => void;
   onOpenPickup?: (maDt?: string, ngayCt?: string) => void;
   handleSelectCustomer: (code: string) => Promise<void>;
   handleSelectXe: (code: string, hint?: string) => Promise<void>;
@@ -117,6 +120,8 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
   tenDtEditedRef,
   onViewDebt,
   openDebtLedger,
+  onViewDebtReconciliation,
+  openDebtReconciliation,
   onOpenPickup,
   handleSelectCustomer,
   handleSelectXe,
@@ -257,9 +262,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                   }}
                   fetcher={fetchKhachHangOptionsLocal}
                   placeholder="Mã KH..."
-                  openOnTypeOnly
-                  debounceMs={30}
-                  maxResults={30}
+                  {...CUSTOMER_AUTOCOMPLETE_PROPS}
                   className={`h-8 font-mono font-bold uppercase ${
                     maDtError || isOverDebtLimit || invalidField === "maDt"
                       ? "erp-input-danger"
@@ -600,6 +603,16 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                         )}
                       </div>
                     )}
+                    {onViewDebtReconciliation && (
+                      <button
+                        type="button"
+                        onClick={openDebtReconciliation}
+                        className="ml-1 px-1.5 py-0.5 rounded border border-primary-200 bg-primary-50/70 hover:bg-primary-100 text-[11px] font-semibold text-primary-800 cursor-pointer transition-colors"
+                        title="Đối chiếu công nợ chi tiết hàng hóa [Ctrl+Shift+H]"
+                      >
+                        Đối chiếu CT
+                      </button>
+                    )}
                   </>
                 )}
               </>
@@ -666,10 +679,7 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                   }}
                   fetcher={fetchKhachHangOptionsLocal}
                   placeholder="Mã KH..."
-                  openOnTypeOnly
-                  debounceMs={30}
-                  maxResults={30}
-                  dropdownMinWidth={680}
+                  {...CUSTOMER_AUTOCOMPLETE_PROPS}
                   className={`font-mono font-bold uppercase ${
                     maDtError || isOverDebtLimit || invalidField === "maDt"
                       ? "erp-input-danger"

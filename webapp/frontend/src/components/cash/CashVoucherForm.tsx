@@ -6,6 +6,7 @@ import {
 } from "../../types/cashVoucher";
 import { formatCurrency, getTodayDate } from "../../lib/format";
 import {
+  CUSTOMER_AUTOCOMPLETE_PROPS,
   initCustomerIndex,
   searchCustomers,
   getCustomer,
@@ -772,9 +773,7 @@ export const CashVoucherForm: React.FC<CashVoucherFormProps> = ({
                 <Autocomplete
                   inputRef={maDtInputRef}
                   selectOnFocus
-                  openOnTypeOnly
-                  debounceMs={25}
-                  dropdownMinWidth={560}
+                  {...CUSTOMER_AUTOCOMPLETE_PROPS}
                   value={maDt0}
                   fetcher={fetchDtOptions}
                   onChange={(v) => {

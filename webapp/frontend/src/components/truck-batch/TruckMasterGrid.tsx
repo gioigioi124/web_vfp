@@ -11,6 +11,7 @@ import {
 import { VfpLookupCell, VfpOption } from "../ui/VfpLookupCell";
 import { formatCurrency, formatQuantity } from "../../lib/format";
 import {
+  CUSTOMER_LOOKUP_CELL_PROPS,
   initCustomerIndex,
   searchCustomers,
   getCustomer,
@@ -98,10 +99,11 @@ export const TruckMasterGrid: React.FC<TruckMasterGridProps> = React.memo(
     const fetchCustomerOptions = useCallback(
       async (query: string): Promise<VfpOption[]> => {
         await initCustomerIndex();
-        return searchCustomers(query, 25).map((opt) => ({
+        return searchCustomers(query, 30).map((opt) => ({
           value: opt.value,
           label: opt.label,
           hint: opt.hint || "",
+          extra: opt.extra,
         }));
       },
       [],
@@ -333,6 +335,7 @@ export const TruckMasterGrid: React.FC<TruckMasterGridProps> = React.memo(
                               void handleCustomerCommit(v.draft_id, raw);
                             }}
                             fetcher={fetchCustomerOptions}
+                            {...CUSTOMER_LOOKUP_CELL_PROPS}
                             advanceOnPick={false}
                             placeholder="Mã KH"
                             className={`h-7 px-1.5 font-mono font-semibold uppercase text-xs bg-transparent ${

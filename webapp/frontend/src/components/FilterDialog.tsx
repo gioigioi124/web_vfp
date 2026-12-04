@@ -6,6 +6,7 @@ import { getTodayDate } from "../lib/format";
 import { useModalLock } from "../lib/modalLock";
 import { initCatalogCache, searchKho, getKho } from "../lib/catalogCache";
 import {
+  CUSTOMER_AUTOCOMPLETE_PROPS,
   initCustomerIndex,
   searchCustomers,
   getCustomer,
@@ -546,10 +547,7 @@ export const FilterDialog: React.FC<FilterDialogProps> = ({
                 <Autocomplete
                   inputRef={maDtRef}
                   selectOnFocus
-                  openOnTypeOnly
-                  debounceMs={30}
-                  maxResults={30}
-                  dropdownMinWidth={640}
+                  {...CUSTOMER_AUTOCOMPLETE_PROPS}
                   placeholder="Nhập mã / tên KH..."
                   value={form.ma_dt || ""}
                   fetcher={fetchKhachHangOptionsLocal}

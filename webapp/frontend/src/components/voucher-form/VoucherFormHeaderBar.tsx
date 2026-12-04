@@ -2,6 +2,7 @@ import React from "react";
 import {
   AlertTriangle,
   CreditCard,
+  FileSpreadsheet,
   FileText,
   History,
   Printer,
@@ -29,6 +30,7 @@ export interface VoucherFormHeaderBarProps {
   headerClassName?: string;
   onPrint?: () => void;
   onViewDebt?: (maDt: string) => void;
+  onViewDebtReconciliation?: (maDt: string) => void;
   onRequestClose: () => void;
   onRestoreDraft: () => void;
   onDismissDraft: () => void;
@@ -55,6 +57,7 @@ export const VoucherFormHeaderBar: React.FC<VoucherFormHeaderBarProps> = ({
   headerClassName,
   onPrint,
   onViewDebt,
+  onViewDebtReconciliation,
   onRequestClose,
   onRestoreDraft,
   onDismissDraft,
@@ -183,11 +186,21 @@ export const VoucherFormHeaderBar: React.FC<VoucherFormHeaderBarProps> = ({
           {!isWarehouse && maDt && onViewDebt && (
             <button
               className="w-9 h-9 md:w-auto md:h-auto md:p-1 md:px-2 inline-flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded transition-colors cursor-pointer"
-              title="Chi tiết công nợ"
+              title="Sổ chi tiết công nợ (Ctrl+Shift+E)"
               onClick={() => onViewDebt(maDt)}
               type="button"
             >
               <CreditCard className="w-4 h-4 md:w-3.5 md:h-3.5" />
+            </button>
+          )}
+          {!isWarehouse && maDt && onViewDebtReconciliation && (
+            <button
+              className="w-9 h-9 md:w-auto md:h-auto md:p-1 md:px-2 inline-flex items-center justify-center text-white/80 hover:text-white hover:bg-white/10 rounded transition-colors cursor-pointer"
+              title="Đối chiếu công nợ chi tiết hàng hóa (Ctrl+Shift+H)"
+              onClick={() => onViewDebtReconciliation(maDt)}
+              type="button"
+            >
+              <FileSpreadsheet className="w-4 h-4 md:w-3.5 md:h-3.5" />
             </button>
           )}
           <button

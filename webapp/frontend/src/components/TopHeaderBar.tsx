@@ -4,6 +4,7 @@ import { Badge } from "./ui/Badge";
 import { MobileSheet } from "./ui/MobileSheet";
 import { useIsMobile } from "../hooks/useViewport";
 import {
+  CUSTOMER_AUTOCOMPLETE_PROPS,
   initCustomerIndex,
   searchCustomers,
   getCustomer,
@@ -11,9 +12,20 @@ import {
 import { VoucherFilterParams, VoucherMode } from "../types/voucher";
 import { User, RefreshCw, X, SlidersHorizontal, Search } from "lucide-react";
 
+export interface HeaderModeTab {
+  key: string;
+  label: string;
+  mobileLabel?: string;
+  activeClass: string;
+  title?: string;
+}
+
 interface TopHeaderBarProps {
   voucherMode?: VoucherMode;
   onChangeVoucherMode?: (mode: VoucherMode) => void;
+  modeTabs?: HeaderModeTab[];
+  activeModeKey?: string;
+  onChangeModeKey?: (key: string) => void;
   filters: Pick<
     VoucherFilterParams,
     "ngay_ct1" | "ngay_ct2" | "ma_dt" | "dien_giai"
@@ -25,6 +37,8 @@ interface TopHeaderBarProps {
   moduleBadge?: string;
   moduleTitle?: string;
   moduleAccentClass?: string;
+  moduleBadgeVariant?: "default" | "success" | "warning" | "danger" | "info";
+  moduleBadgeLabel?: string;
   hideModeSwitcher?: boolean;
   extraRightActions?: React.ReactNode;
 }
@@ -33,6 +47,9 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
   ({
     voucherMode = "sales",
     onChangeVoucherMode,
+    modeTabs,
+    activeModeKey,
+    onChangeModeKey,
     filters,
     loading,
     onApplyFilter,
@@ -41,6 +58,8 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
     moduleBadge,
     moduleTitle,
     moduleAccentClass,
+    moduleBadgeVariant,
+    moduleBadgeLabel,
     hideModeSwitcher = false,
     extraRightActions,
   }) => {
@@ -152,7 +171,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
         <>
           <header className="bg-neutral-900 text-neutral-200 border-b border-neutral-700 flex-shrink-0 z-20">
             <div className="px-2.5 py-1.5 flex items-center justify-between gap-2">
-              {hideModeSwitcher && moduleTitle ? (
+              {(hideModeSwitcher || (modeTabs && modeTabs.length > 0)) && moduleTitle ? (
                 <div className="flex items-center gap-2 min-w-0">
                   <span
                     className={`w-6 h-6 rounded text-white font-bold text-[11px] font-mono flex items-center justify-center shrink-0 ${badgeBg}`}
@@ -233,6 +252,36 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
                 </button>
               </div>
             </div>
+
+            {!hideModeSwitcher && modeTabs && modeTabs.length > 0 && (
+              <div className="px-2.5 pb-1.5">
+                <div
+                  className="grid gap-1 bg-neutral-800 p-0.5 rounded-lg border border-neutral-700"
+                  style={{
+                    gridTemplateColumns: `repeat(${modeTabs.length}, minmax(0, 1fr))`,
+                  }}
+                >
+                  {modeTabs.map((tab) => {
+                    const isActive = tab.key === activeModeKey;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => onChangeModeKey?.(tab.key)}
+                        className={`px-1.5 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer whitespace-nowrap truncate text-center ${
+                          isActive
+                            ? `${tab.activeClass} text-white shadow-sm`
+                            : "text-neutral-400"
+                        }`}
+                        title={tab.title}
+                      >
+                        {tab.mobileLabel || tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {(filters?.ngay_ct1 ||
               filters?.ngay_ct2 ||
@@ -357,10 +406,7 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
                       setHeaderCustomerQuery(val);
                     }}
                     fetcher={fetchHeaderKhachHangOptions}
-                    openOnTypeOnly
-                    debounceMs={30}
-                    maxResults={30}
-                    dropdownMinWidth={320}
+                    {...CUSTOMER_AUTOCOMPLETE_PROPS}
                     hideIcon={!!headerCustomerQuery}
                     placeholder="Nhập mã hoặc tên KH..."
                     className="w-full !pr-9 bg-white text-neutral-900 border-neutral-300"
@@ -436,6 +482,30 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
                 <span className="text-sm font-bold text-white tracking-tight">
                   {moduleTitle}
                 </span>
+              ) : modeTabs && modeTabs.length > 0 ? (
+                <>
+                  <span className="text-neutral-600">/</span>
+                  <div className="inline-flex items-center bg-neutral-800 p-0.5 rounded border border-neutral-700">
+                    {modeTabs.map((tab) => {
+                      const isActive = tab.key === activeModeKey;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => onChangeModeKey?.(tab.key)}
+                          className={`px-2.5 py-0.5 rounded text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                            isActive
+                              ? `${tab.activeClass} text-white shadow-sm`
+                              : "text-neutral-400 hover:text-neutral-200"
+                          }`}
+                          title={tab.title}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
               ) : (
                 <>
                   <span className="text-neutral-600">/</span>
@@ -482,21 +552,23 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
               )}
               <Badge
                 variant={
-                  voucherMode === "warehouse"
+                  moduleBadgeVariant ??
+                  (voucherMode === "warehouse"
                     ? "info"
                     : voucherMode === "return"
                       ? "warning"
-                      : "success"
+                      : "success")
                 }
                 className="ml-0.5 font-mono text-[10px]"
               >
-                {hideModeSwitcher
-                  ? "CSDL: VP_2014 · CtT"
-                  : voucherMode === "warehouse"
-                    ? "CSDL: KH_2014"
-                    : voucherMode === "return"
-                      ? "CSDL: VP_2014 · N5"
-                      : "CSDL: VP_2014"}
+                {moduleBadgeLabel ??
+                  (hideModeSwitcher
+                    ? "CSDL: VP_2014 · CtT"
+                    : voucherMode === "warehouse"
+                      ? "CSDL: KH_2014"
+                      : voucherMode === "return"
+                        ? "CSDL: VP_2014 · N5"
+                        : "CSDL: VP_2014")}
               </Badge>
             </div>
 
@@ -560,12 +632,9 @@ export const TopHeaderBar: React.FC<TopHeaderBarProps> = React.memo(
                     setHeaderCustomerQuery(val);
                   }}
                   fetcher={fetchHeaderKhachHangOptions}
-                  openOnTypeOnly
-                  debounceMs={30}
-                  maxResults={30}
-                  dropdownMinWidth={680}
+                  {...CUSTOMER_AUTOCOMPLETE_PROPS}
                   hideIcon={!!headerCustomerQuery}
-                  placeholder="Mã/Tên KH (Enter tìm)"
+                  placeholder="Mã/Tên KH (F4 · Enter)"
                   className="w-full !pr-7 py-1 text-xs rounded bg-white text-neutral-900 border-neutral-300 font-medium placeholder-neutral-400"
                   onSelect={(opt) => {
                     void handleHeaderSearchSubmit(opt.value);

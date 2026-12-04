@@ -2,7 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Outlet, useLocation } from "react-router-dom";
 import { ChevronRight, Menu, Search, User } from "lucide-react";
 import { isModalOpen } from "../../lib/modalLock";
-import { ALL_NAV_ITEMS } from "../../config/accountingModules";
+import {
+  ALL_NAV_ITEMS,
+  matchesNavItemRoute,
+} from "../../config/accountingModules";
 import { useIsCompactLayout } from "../../hooks/useViewport";
 import { AccountingSidebar } from "./AccountingSidebar";
 import { QuickJumpModal } from "./QuickJumpModal";
@@ -50,11 +53,8 @@ export const AppShell: React.FC = () => {
 
   const activeNavItem = useMemo(
     () =>
-      ALL_NAV_ITEMS.find(
-        (it) =>
-          location.pathname === it.route ||
-          location.pathname.startsWith(`${it.route}/`),
-      ) || ALL_NAV_ITEMS.find((it) => it.id === "X1"),
+      ALL_NAV_ITEMS.find((it) => matchesNavItemRoute(it, location.pathname)) ||
+      ALL_NAV_ITEMS.find((it) => it.id === "sales-vouchers"),
     [location.pathname],
   );
 

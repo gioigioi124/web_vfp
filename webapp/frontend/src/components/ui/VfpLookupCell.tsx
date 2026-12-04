@@ -14,6 +14,7 @@ export interface VfpOption {
   value: string;
   label: string;
   hint?: string;
+  extra?: string;
 }
 
 export type VfpNavDir = "up" | "down" | "next" | "prev" | "left" | "right";
@@ -438,7 +439,7 @@ export const VfpLookupCell: React.FC<VfpLookupCellProps> = React.memo(({
                   : "hover:bg-neutral-50",
               )}
             >
-              <span className="font-mono font-bold text-primary-800 shrink-0">
+              <span className="font-mono font-bold text-primary-800 shrink-0 min-w-[76px]">
                 <HighlightText
                   text={opt.label}
                   query={displayValue}
@@ -447,10 +448,27 @@ export const VfpLookupCell: React.FC<VfpLookupCellProps> = React.memo(({
               </span>
               {opt.hint && (
                 <span
-                  className="text-neutral-700 font-sans truncate text-left flex-1"
+                  className={cn(
+                    "text-neutral-800 font-sans truncate text-left",
+                    opt.extra !== undefined
+                      ? "flex-[1.2] min-w-[180px]"
+                      : "flex-1",
+                  )}
                   title={opt.hint}
                 >
                   <HighlightText text={opt.hint} query={displayValue} />
+                </span>
+              )}
+              {opt.extra !== undefined && (
+                <span
+                  className="text-neutral-500 font-sans truncate text-left flex-1 min-w-[160px] pl-2 border-l border-neutral-200 text-[11px]"
+                  title={opt.extra}
+                >
+                  {opt.extra ? (
+                    <HighlightText text={opt.extra} query={displayValue} />
+                  ) : (
+                    "—"
+                  )}
                 </span>
               )}
             </li>

@@ -5,6 +5,8 @@ export interface NavModuleItem {
   label: string;
   shortCode: string;
   route: string;
+  activePrefixes?: string[];
+  excludePrefixes?: string[];
   iconName:
     | "arrow-down-left"
     | "arrow-up-right"
@@ -39,44 +41,21 @@ export const NAV_GROUPS: NavModuleGroup[] = [
     title: "1. Tiền mặt & Ngân hàng",
     items: [
       {
-        id: "C1",
-        label: "Phiếu thu tiền mặt",
-        shortCode: "PT",
+        id: "cash-bank-vouchers",
+        label: "Tiền mặt / Ngân hàng",
+        shortCode: "TM/NH",
         route: "/cash/receipts",
-        iconName: "arrow-down-left",
-        implemented: true,
-        badgeTone: "emerald",
-        keywords: "phieu thu tien mat c1 pt ctt 1111",
-      },
-      {
-        id: "C2",
-        label: "Phiếu chi tiền mặt",
-        shortCode: "PC",
-        route: "/cash/payments",
-        iconName: "arrow-up-right",
-        implemented: true,
-        badgeTone: "rose",
-        keywords: "phieu chi tien mat c2 pc ctt 1111",
-      },
-      {
-        id: "C3",
-        label: "Giấy báo Có (Thu NH)",
-        shortCode: "BC",
-        route: "/bank/credits",
+        activePrefixes: [
+          "/cash/receipts",
+          "/cash/payments",
+          "/bank/credits",
+          "/bank/debits",
+        ],
         iconName: "landmark",
         implemented: true,
-        badgeTone: "sky",
-        keywords: "bao co thu ngan hang chuyen khoan excel c3 bc 11212",
-      },
-      {
-        id: "C4",
-        label: "Giấy báo Nợ (Chi NH)",
-        shortCode: "BN",
-        route: "/bank/debits",
-        iconName: "building-2",
-        implemented: true,
-        badgeTone: "amber",
-        keywords: "bao no chi ngan hang uy nhiem chi c4 bn 11212",
+        badgeTone: "emerald",
+        keywords:
+          "tien mat ngan hang phieu thu phieu chi bao co bao no c1 c2 c3 c4 pt pc bc bn ctt 1111 11212",
       },
       {
         id: "cash-ledger",
@@ -95,14 +74,21 @@ export const NAV_GROUPS: NavModuleGroup[] = [
     title: "2. Bán hàng & Công nợ thu",
     items: [
       {
-        id: "X1",
-        label: "Hóa đơn / Xuất bán",
-        shortCode: "X1",
+        id: "sales-vouchers",
+        label: "Xuất Bán, Nhập lại, Xuất kho",
+        shortCode: "BH",
         route: "/sales-invoices",
+        activePrefixes: [
+          "/sales-invoices",
+          "/sales-returns",
+          "/warehouse-slips",
+        ],
+        excludePrefixes: ["/sales-invoices/truck-batch"],
         iconName: "file-spreadsheet",
         implemented: true,
         badgeTone: "primary",
-        keywords: "ban hang hoa don phieu xuat ban x1 ctbh",
+        keywords:
+          "ban hang hoa don phieu xuat ban x1 ctbh nhap lai hang ban tra lai n5 phieu xuat kho kh kh_2014",
       },
       {
         id: "truck-batch",
@@ -113,26 +99,6 @@ export const NAV_GROUPS: NavModuleGroup[] = [
         implemented: true,
         badgeTone: "sky",
         keywords: "xuat nhanh ca xe chuyen xe hang loat gop don tach don truck batch",
-      },
-      {
-        id: "N5",
-        label: "Hàng bán bị trả lại",
-        shortCode: "N5",
-        route: "/sales-returns",
-        iconName: "rotate-ccw",
-        implemented: true,
-        badgeTone: "amber",
-        keywords: "nhap lai hang ban tra lai n5",
-      },
-      {
-        id: "KH",
-        label: "Phiếu xuất kho (KH)",
-        shortCode: "KH",
-        route: "/warehouse-slips",
-        iconName: "warehouse",
-        implemented: true,
-        badgeTone: "emerald",
-        keywords: "phieu kho kh_2014 xuat kho",
       },
       {
         id: "vehicle-orders",
@@ -501,6 +467,26 @@ export const CASH_VOUCHER_CONFIGS: Record<CashMaCt, CashVoucherModuleConfig> = {
     supportsExcelImport: false,
   },
 };
+
+export function matchesNavItemRoute(
+  item: NavModuleItem,
+  pathname: string,
+): boolean {
+  if (
+    item.excludePrefixes?.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+    )
+  ) {
+    return false;
+  }
+  const prefixes =
+    item.activePrefixes && item.activePrefixes.length > 0
+      ? item.activePrefixes
+      : [item.route];
+  return prefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
 
 export function routeToCashMaCt(pathname: string): CashMaCt | null {
   if (pathname.startsWith("/cash/receipts")) return "C1";

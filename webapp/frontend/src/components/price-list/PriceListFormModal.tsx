@@ -8,6 +8,7 @@ import {
 import { getTodayDate } from "../../lib/format";
 import { useModalLock } from "../../lib/modalLock";
 import {
+  CUSTOMER_AUTOCOMPLETE_PROPS,
   getCustomer,
   initCustomerIndex,
   searchCustomers,
@@ -405,8 +406,8 @@ export const PriceListFormModal: React.FC<PriceListFormModalProps> = ({
                   setMaVm("");
                 }}
                 fetcher={fetchCustomerOptions}
+                {...CUSTOMER_AUTOCOMPLETE_PROPS}
                 placeholder="Gõ mã hoặc tên khách hàng (để trống nếu dùng Mã Vùng)..."
-                openOnTypeOnly
               />
               {tenDt && (
                 <span className="text-[11px] text-slate-500 truncate">{tenDt}</span>

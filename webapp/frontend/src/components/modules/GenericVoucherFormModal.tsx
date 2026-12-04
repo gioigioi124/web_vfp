@@ -18,6 +18,8 @@ import { useIsMobile } from "../../hooks/useViewport";
 import { MobileModuleDetailList } from "./MobileModuleDetailList";
 import { useModalLock } from "../../lib/modalLock";
 import {
+  CUSTOMER_AUTOCOMPLETE_PROPS,
+  CUSTOMER_LOOKUP_CELL_PROPS,
   getCustomer,
   initCustomerIndex,
   searchCustomers,
@@ -303,7 +305,7 @@ export const GenericVoucherFormModal: React.FC<GenericVoucherFormModalProps> = (
 
   const fetchCustomerOpts = useCallback(async (q: string): Promise<AutocompleteOption[]> => {
     await initCustomerIndex();
-    return searchCustomers(q, 20);
+    return searchCustomers(q, 30);
   }, []);
 
   const fetchProductOpts = useCallback(async (q: string): Promise<AutocompleteOption[]> => {
@@ -905,6 +907,7 @@ export const GenericVoucherFormModal: React.FC<GenericVoucherFormModalProps> = (
                         value={maDt}
                         onChange={setMaDt}
                         fetcher={fetchCustomerOpts}
+                        {...CUSTOMER_AUTOCOMPLETE_PROPS}
                         onSelect={(opt) => {
                           setMaDt(opt.value);
                           const c = getCustomer(opt.value);
@@ -916,7 +919,6 @@ export const GenericVoucherFormModal: React.FC<GenericVoucherFormModalProps> = (
                             setTenDtGtGt(c.ten_dt || "");
                           }
                         }}
-                        openOnTypeOnly
                         hideIcon
                         className="h-7 text-[12px] font-mono uppercase"
                         placeholder="Mã ĐT..."
@@ -1593,7 +1595,7 @@ export const GenericVoucherFormModal: React.FC<GenericVoucherFormModalProps> = (
                                 <VfpLookupCell
                                   value={item.ma_dt || ""}
                                   fetcher={fetchCustomerOpts}
-                                  dropdownMinWidth={320}
+                                  {...CUSTOMER_LOOKUP_CELL_PROPS}
                                   onFocusRow={() => setActiveRow(idx)}
                                   onValueChange={(v) => updateItem(idx, { ma_dt: v })}
                                   onPick={(opt) => updateItem(idx, { ma_dt: opt.value })}

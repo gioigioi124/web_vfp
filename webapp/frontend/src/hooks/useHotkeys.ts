@@ -23,6 +23,7 @@ export interface HotkeyHandlers {
   onCtrlF?: () => void;
   onQuickPrint?: (inGia: "1" | "0", copies: number) => void;
   onCtrlShiftE?: () => void;
+  onCtrlShiftH?: () => void;
 }
 
 function isTextInput(el: Element | null): boolean {
@@ -79,6 +80,17 @@ export function useHotkeys(
         e.preventDefault();
         e.stopPropagation();
         h.onCtrlShiftE?.();
+        return;
+      }
+      if (
+        ctrl &&
+        e.shiftKey &&
+        !e.altKey &&
+        (key.toLowerCase() === "h" || e.code === "KeyH")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        h.onCtrlShiftH?.();
         return;
       }
 
@@ -185,8 +197,9 @@ export function useHotkeys(
           h.onF3?.();
           return;
         case "F4":
-          if (h.onF4) {
+          if (h.onF4 && !ctrl && !e.shiftKey && !e.altKey) {
             e.preventDefault();
+            e.stopPropagation();
             h.onF4();
           }
           return;

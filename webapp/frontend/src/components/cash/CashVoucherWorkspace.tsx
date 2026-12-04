@@ -25,7 +25,7 @@ import { cachedFetch, invalidate, peek } from "../../lib/apiCache";
 import { formatDate, getTodayDate } from "../../lib/format";
 import { useHotkeys } from "../../hooks/useHotkeys";
 import { useModalLock } from "../../lib/modalLock";
-import { TopHeaderBar } from "../TopHeaderBar";
+import { HeaderModeTab, TopHeaderBar } from "../TopHeaderBar";
 import { CashVoucherList } from "./CashVoucherList";
 import {
   AlertTriangle,
@@ -61,6 +61,47 @@ const listKey = (maCt: CashMaCt, f: CashVoucherFilterParams) =>
 
 const detailKey = (stt: string) => `cash:detail:${stt}`;
 
+const CASH_MODE_TABS: HeaderModeTab[] = [
+  {
+    key: "C1",
+    label: "Phiếu Thu (C1)",
+    mobileLabel: "Thu TM",
+    activeClass: "bg-emerald-700",
+    title: CASH_VOUCHER_CONFIGS.C1.title,
+  },
+  {
+    key: "C2",
+    label: "Phiếu Chi (C2)",
+    mobileLabel: "Chi TM",
+    activeClass: "bg-rose-700",
+    title: CASH_VOUCHER_CONFIGS.C2.title,
+  },
+  {
+    key: "C3",
+    label: "Báo Có (C3)",
+    mobileLabel: "Báo Có",
+    activeClass: "bg-sky-700",
+    title: CASH_VOUCHER_CONFIGS.C3.title,
+  },
+  {
+    key: "C4",
+    label: "Báo Nợ (C4)",
+    mobileLabel: "Báo Nợ",
+    activeClass: "bg-amber-700",
+    title: CASH_VOUCHER_CONFIGS.C4.title,
+  },
+];
+
+const CASH_BADGE_VARIANT: Record<
+  CashMaCt,
+  "default" | "success" | "warning" | "danger" | "info"
+> = {
+  C1: "success",
+  C2: "danger",
+  C3: "info",
+  C4: "warning",
+};
+
 interface CashVoucherWorkspaceProps {
   maCt: CashMaCt;
 }
@@ -86,12 +127,18 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
 
   // Reset ma_ct in filters when switching between C1/C2/C3/C4
   useEffect(() => {
-    setFilters((prev) => ({
-      ...prev,
-      ma_ct: maCt,
-      page: 1,
-    }));
+    setFilters((prev) =>
+      prev.ma_ct === maCt && prev.page === 1
+        ? prev
+        : {
+            ...prev,
+            ma_ct: maCt,
+            page: 1,
+          },
+    );
+    setVouchers([]);
     setSelectedStt(null);
+    setListDetail([]);
     setMarked(new Set());
   }, [maCt]);
 
@@ -134,6 +181,8 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
   } | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const customerSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const fetchControllerRef = useRef<AbortController | null>(null);
+  const fetchGenRef = useRef(0);
 
   const showToast = useCallback(
     (
@@ -152,6 +201,13 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
 
   const fetchList = useCallback(
     async (opts: { force?: boolean; silent?: boolean } = {}) => {
+      if (filters.ma_ct !== maCt) return;
+
+      fetchControllerRef.current?.abort();
+      const controller = new AbortController();
+      fetchControllerRef.current = controller;
+      const myGen = ++fetchGenRef.current;
+
       const key = listKey(maCt, filters);
       const cached = peek<any>(key);
       if (cached?.success && cached?.data) {
@@ -179,8 +235,11 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
         const data = await cachedFetch<any>(
           key,
           `/api/cash-vouchers?${q.toString()}`,
-          { force: opts.force },
+          { force: opts.force, signal: controller.signal },
         );
+        if (controller.signal.aborted || fetchGenRef.current !== myGen) {
+          return;
+        }
         if (data?.success && data?.data) {
           const items: CashVoucherHeader[] = data.data.items || [];
           setVouchers(items);
@@ -197,10 +256,13 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
           setVouchers([]);
           setSelectedStt(null);
         }
-      } catch (err) {
+      } catch (err: any) {
+        if (err?.name === "AbortError") return;
         console.error("Failed loading cash vouchers:", err);
       } finally {
-        setLoading(false);
+        if (fetchGenRef.current === myGen) {
+          setLoading(false);
+        }
       }
     },
     [maCt, filters],
@@ -208,7 +270,20 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
 
   useEffect(() => {
     void fetchList();
+    return () => {
+      fetchControllerRef.current?.abort();
+    };
   }, [fetchList]);
+
+  const handleChangeCashMode = useCallback(
+    (nextKey: string) => {
+      const next = CASH_VOUCHER_CONFIGS[nextKey as CashMaCt];
+      if (next && nextKey !== maCt) {
+        navigate(next.route);
+      }
+    },
+    [maCt, navigate],
+  );
 
   // Load detail rows for selectedStt (bottom split pane)
   useEffect(() => {
@@ -351,6 +426,10 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
       onEnter: () => {
         if (selectedStt) navToDetail(selectedStt);
       },
+      onF4: () => {
+        customerSearchInputRef.current?.focus();
+        customerSearchInputRef.current?.select();
+      },
       onF5: handleRefresh,
       onF8: () => {
         if (currentSelectedVoucher) setDeleteTarget(currentSelectedVoucher);
@@ -451,10 +530,14 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
       {!sttParam && (
         <>
           <TopHeaderBar
-            hideModeSwitcher
+            modeTabs={CASH_MODE_TABS}
+            activeModeKey={maCt}
+            onChangeModeKey={handleChangeCashMode}
             moduleBadge={config.shortCode}
             moduleTitle={config.title}
             moduleAccentClass={config.badgeColor}
+            moduleBadgeVariant={CASH_BADGE_VARIANT[maCt]}
+            moduleBadgeLabel={`CSDL: VP_2014 · ${maCt}`}
             filters={filters}
             loading={loading}
             onApplyFilter={handleApplyFilter}

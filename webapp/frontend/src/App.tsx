@@ -48,6 +48,11 @@ const PickupDialog = lazy(() =>
 const DebtPanel = lazy(() =>
   import("./components/DebtPanel").then((m) => ({ default: m.DebtPanel })),
 );
+const DebtReconciliationPanel = lazy(() =>
+  import("./components/DebtReconciliationPanel").then((m) => ({
+    default: m.DebtReconciliationPanel,
+  })),
+);
 const PrintPreview = lazy(() =>
   import("./components/PrintPreview").then((m) => ({ default: m.PrintPreview })),
 );
@@ -161,8 +166,11 @@ export function App({
     setIsPickupOpen,
     isDebtOpen,
     setIsDebtOpen,
+    isDebtReconOpen,
+    setIsDebtReconOpen,
     debtMaDt,
     handleOpenDebt,
+    handleOpenDebtRecon,
   } = useVouchers(initialVoucherMode);
 
   useEffect(() => {
@@ -932,6 +940,13 @@ export function App({
       onEnter: () => {
         if (!sttParam) handleActionEdit();
       },
+      // F4 trên danh sách = Nhảy nhanh vào ô tìm kiếm Mã / Tên khách hàng
+      onF4: !sttParam
+        ? () => {
+            customerSearchInputRef.current?.focus();
+            customerSearchInputRef.current?.select();
+          }
+        : undefined,
       // F5 trên danh sách = Làm mới dữ liệu từ SQL
       onF5: !sttParam ? () => refresh() : undefined,
       onCtrlF3: () => showToast("Ctrl+F3 - Sửa mẫu in."),
@@ -977,6 +992,13 @@ export function App({
           );
         }
       },
+      onCtrlShiftH: () => {
+        if (!sttParam) {
+          handleOpenDebtRecon(
+            (currentSelectedVoucher?.ma_dt || "").trim().toUpperCase(),
+          );
+        }
+      },
       onEscape: () => {
         if (deleteTarget) {
           setDeleteTarget(null);
@@ -984,6 +1006,8 @@ export function App({
           setIsPrintOpen(false);
         } else if (isShortcutsOpen) {
           setIsShortcutsOpen(false);
+        } else if (isDebtReconOpen) {
+          setIsDebtReconOpen(false);
         } else if (isDebtOpen) {
           setIsDebtOpen(false);
         } else if (isPickupOpen) {
@@ -1007,6 +1031,7 @@ export function App({
       isPickupOpen ||
       isFilterOpen ||
       isDebtOpen ||
+      isDebtReconOpen ||
       isShortcutsOpen ||
       isPrintOpen ||
       !!deleteTarget
@@ -1048,6 +1073,7 @@ export function App({
       case "ESCAPE":
         if (deleteTarget) setDeleteTarget(null);
         else if (isPrintOpen) setIsPrintOpen(false);
+        else if (isDebtReconOpen) setIsDebtReconOpen(false);
         else if (isDebtOpen) setIsDebtOpen(false);
         else if (isPickupOpen) setIsPickupOpen(false);
         else if (isFilterOpen) setIsFilterOpen(false);
@@ -1064,6 +1090,7 @@ export function App({
     isPickupOpen ||
     isFilterOpen ||
     isDebtOpen ||
+    isDebtReconOpen ||
     isShortcutsOpen ||
     isPrintOpen ||
     !!deleteTarget;
@@ -1379,7 +1406,7 @@ export function App({
               mode={isNew ? "M" : "S"}
               voucherMode={voucherMode}
               maCt={activeMaCt}
-              isSuspended={!!warehouseOverlay || isDebtOpen}
+              isSuspended={!!warehouseOverlay || isDebtOpen || isDebtReconOpen}
               voucher={isNew ? null : editingVoucher}
               initialInherited={inheritedData || undefined}
               suggestedSoCt={isNew ? optimisticNextSoCt : undefined}
@@ -1396,6 +1423,7 @@ export function App({
                 }
               }}
               onViewDebt={(dt) => handleOpenDebt(dt)}
+              onViewDebtReconciliation={(dt) => handleOpenDebtRecon(dt)}
               onOpenPickup={handleOpenPickup}
               onOpenWarehouseSlip={handleOpenWarehouseSlipFromVoucherForm}
               onSaveSuccess={(newStt, savedVoucher) => {
@@ -1453,6 +1481,7 @@ export function App({
             }
             onOpenPickup={handleOpenPickup}
             onOpenDebt={handleOpenDebt}
+            onOpenDebtReconciliation={handleOpenDebtRecon}
             onRefresh={refresh}
             onChangePage={handleChangePage}
           />
@@ -1730,6 +1759,7 @@ export function App({
                   }}
                   onPrint={() => {}}
                   onViewDebt={(dt) => handleOpenDebt(dt)}
+                  onViewDebtReconciliation={(dt) => handleOpenDebtRecon(dt)}
                   onOpenPickup={() => {}}
                   onSaveSuccess={(savedStt, savedVoucher) => {
                     const wasCreate = warehouseOverlay.mode === "M";
@@ -1833,6 +1863,28 @@ export function App({
                 refresh({ silent: vouchers.length > 0 });
               }
               showToast("Đã cập nhật chứng từ từ sổ công nợ.", "success");
+            }}
+          />
+        </Suspense>
+      )}
+
+      {isDebtReconOpen && (
+        <Suspense fallback={null}>
+          <DebtReconciliationPanel
+            isOpen={isDebtReconOpen}
+            onClose={() => setIsDebtReconOpen(false)}
+            maDt={debtMaDt}
+            onVoucherSaved={(savedStt, savedVoucher) => {
+              if (savedVoucher && voucherMode !== "warehouse") {
+                optimisticUpsertVoucher(savedVoucher, false);
+              } else {
+                if (savedStt) invalidatePrintCache(savedStt);
+                refresh({ silent: vouchers.length > 0 });
+              }
+              showToast(
+                "Đã cập nhật chứng từ từ đối chiếu công nợ chi tiết.",
+                "success",
+              );
             }}
           />
         </Suspense>

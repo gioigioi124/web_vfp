@@ -9,6 +9,7 @@ import {
   getBoPhan,
 } from "../../lib/catalogCache";
 import {
+  CUSTOMER_LOOKUP_CELL_PROPS,
   initCustomerIndex,
   searchCustomers,
   getCustomer,
@@ -478,7 +479,7 @@ export const CashDetailGrid: React.FC<CashDetailGridProps> = React.memo(
                           value={item.ma_dt || ""}
                           placeholder="Mã ĐT"
                           fetcher={fetchDtOptions}
-                          dropdownMinWidth={480}
+                          {...CUSTOMER_LOOKUP_CELL_PROPS}
                           onFocusRow={() => handleSelectRow(idx)}
                           onValueChange={(v) =>
                             onChangeItem?.(idx, { ...item, ma_dt: v, ten_dt: "" }, "ma_dt")

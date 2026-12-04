@@ -64,3 +64,26 @@ export interface DebtLedgerData {
   du_cuoi_giam: number;
   entries: DebtLedgerEntry[];
 }
+
+export interface DebtReconciliationItem {
+  stt0: string;
+  ma_vt: string;
+  ten_vt: string;
+  dvt: string;
+  so_tam: number;
+  he_so8: number;
+  so_luong: number;
+  don_gia: number;
+  thanh_tien: number;
+  chiet_khau: number;
+  don_gia_goc: number;
+  tien_ck: number;
+}
+
+export interface DebtReconciliationEntry extends DebtLedgerEntry {
+  items: DebtReconciliationItem[];
+}
+
+export interface DebtReconciliationData extends Omit<DebtLedgerData, "entries"> {
+  entries: DebtReconciliationEntry[];
+}

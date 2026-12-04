@@ -96,6 +96,7 @@ interface VoucherListProps {
   onOpenPreview?: (stt: string | string[]) => void;
   onOpenPickup?: () => void;
   onOpenDebt?: (maDt: string) => void;
+  onOpenDebtReconciliation?: (maDt: string) => void;
   onRefresh: () => void;
   onChangePage: (page: number) => void;
 }
@@ -120,6 +121,7 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
   onOpenPrint,
   onOpenPreview,
   onOpenDebt,
+  onOpenDebtReconciliation,
   onChangePage,
 }) => {
   const isMobile = useIsMobile();
@@ -791,22 +793,38 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-neutral-100">
                       <span className="text-neutral-500">Dư nợ KH:</span>
-                      {activeVoucher.ma_dt && onOpenDebt ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setMobileDetailOpen(false);
-                            onOpenDebt(activeVoucher.ma_dt);
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-tertiary-100 border border-tertiary-200 text-tertiary-800 font-mono font-bold text-xs cursor-pointer"
-                        >
-                          <CreditCard className="w-3.5 h-3.5" />
-                          <span>
-                            {debtAmount != null
-                              ? `${formatCurrency(debtAmount, "VND")} ₫`
-                              : "Xem sổ nợ"}
-                          </span>
-                        </button>
+                      {activeVoucher.ma_dt && (onOpenDebt || onOpenDebtReconciliation) ? (
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                          {onOpenDebt && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMobileDetailOpen(false);
+                                onOpenDebt(activeVoucher.ma_dt);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-tertiary-100 border border-tertiary-200 text-tertiary-800 font-mono font-bold text-xs cursor-pointer"
+                            >
+                              <CreditCard className="w-3.5 h-3.5" />
+                              <span>
+                                {debtAmount != null
+                                  ? `${formatCurrency(debtAmount, "VND")} ₫`
+                                  : "Xem sổ nợ"}
+                              </span>
+                            </button>
+                          )}
+                          {onOpenDebtReconciliation && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMobileDetailOpen(false);
+                                onOpenDebtReconciliation(activeVoucher.ma_dt);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-primary-50 border border-primary-200 text-primary-800 font-semibold text-xs cursor-pointer"
+                            >
+                              <span>Đối chiếu CT</span>
+                            </button>
+                          )}
+                        </div>
                       ) : (
                         <span className="font-mono font-bold text-tertiary-700">
                           {debtAmount != null
@@ -1247,6 +1265,16 @@ export const VoucherList: React.FC<VoucherListProps> = React.memo(({
                     ? `${formatCurrency(debtAmount, "VND")} ₫`
                     : "—"}
                 </span>
+              )}
+              {activeVoucher?.ma_dt && onOpenDebtReconciliation && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDebtReconciliation(activeVoucher.ma_dt)}
+                  title="Đối chiếu công nợ chi tiết hàng hóa (Ctrl+Shift+H)"
+                  className="px-1.5 py-0 rounded bg-primary-50 hover:bg-primary-100 border border-primary-200 text-primary-800 font-semibold text-[11px] shrink-0 cursor-pointer transition-colors"
+                >
+                  Đối chiếu CT
+                </button>
               )}
             </>
           )}

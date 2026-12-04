@@ -356,7 +356,7 @@ export const Autocomplete: React.FC<AutocompleteProps> = ({
                   className={cn(
                     "text-neutral-800 font-sans truncate text-[12px] md:text-xs",
                     opt.extra !== undefined
-                      ? "text-left md:flex-1 md:min-w-[160px]"
+                      ? "text-left md:flex-[1.2] md:min-w-[180px]"
                       : "md:text-right md:flex-1",
                   )}
                   title={opt.hint}
@@ -366,7 +366,7 @@ export const Autocomplete: React.FC<AutocompleteProps> = ({
               )}
               {opt.extra !== undefined && (
                 <span
-                  className="text-neutral-500 font-sans truncate text-left md:flex-1 md:min-w-[140px] md:pl-2 md:border-l border-neutral-200 text-[11px]"
+                  className="text-neutral-500 font-sans truncate text-left md:flex-1 md:min-w-[160px] md:pl-2 md:border-l border-neutral-200 text-[11px]"
                   title={opt.extra}
                 >
                   {opt.extra ? (

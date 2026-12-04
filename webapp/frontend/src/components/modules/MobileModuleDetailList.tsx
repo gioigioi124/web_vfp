@@ -15,6 +15,7 @@ import {
 import { getKho, getTaiKhoan } from "../../lib/catalogCache";
 import { getProductByCode } from "../../lib/productIndex";
 import { Autocomplete, AutocompleteOption } from "../ui/Autocomplete";
+import { CUSTOMER_AUTOCOMPLETE_PROPS } from "../../lib/customerIndex";
 
 export interface MobileModuleUnitOption {
   dvt: string;
@@ -524,9 +525,7 @@ export const MobileModuleDetailList: React.FC<MobileModuleDetailListProps> = ({
                       selectOnFocus
                       value={item.ma_dt || ""}
                       fetcher={fetchCustomerOpts}
-                      openOnTypeOnly
-                      debounceMs={25}
-                      maxResults={20}
+                      {...CUSTOMER_AUTOCOMPLETE_PROPS}
                       onChange={(v) => onUpdateItem(idx, { ma_dt: v })}
                       onSelect={(opt) => onUpdateItem(idx, { ma_dt: opt.value })}
                       className="h-9 font-mono uppercase"

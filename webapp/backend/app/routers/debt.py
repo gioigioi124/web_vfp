@@ -53,3 +53,26 @@ def get_customer_debt_ledger(
         "success": True,
         "data": ledger.model_dump(),
     }
+
+
+@router.get("/reconciliation")
+def get_customer_debt_reconciliation(
+    ma_dt: Optional[str] = Query("", description="Mã khách hàng (bỏ trống trả bảng rỗng)"),
+    ngay_bd: Optional[str] = Query(None, description="Từ ngày (YYYY-MM-DD), mặc định đầu tháng hiện tại"),
+    ngay_kt: Optional[str] = Query(None, description="Đến ngày (YYYY-MM-DD), mặc định cuối tháng hiện tại"),
+    tk: str = Query("131", description="Tài khoản công nợ (mặc định 131)"),
+):
+    """
+    Đối chiếu công nợ chi tiết kèm từng dòng hàng hóa (CtBH0) của các chứng từ trong kỳ.
+    100% READ-ONLY.
+    """
+    recon = debt_service.get_customer_debt_reconciliation(
+        ma_dt=ma_dt or "",
+        ngay_bd=ngay_bd,
+        ngay_kt=ngay_kt,
+        tk=tk or "131",
+    )
+    return {
+        "success": True,
+        "data": recon.model_dump(),
+    }

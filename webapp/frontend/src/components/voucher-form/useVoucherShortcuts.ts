@@ -9,6 +9,8 @@ export interface UseVoucherShortcutsParams {
   activeRowIndex: number;
   onViewDebt?: (maDt: string) => void;
   openDebtLedger: () => void;
+  onViewDebtReconciliation?: (maDt: string) => void;
+  openDebtReconciliation: () => void;
   requestClose: () => void;
   handleSave: (bypassChecks: boolean) => Promise<void>;
   handleDeleteItem: (idx: number) => void;
@@ -26,8 +28,8 @@ export interface UseVoucherShortcutsParams {
  * Global keyboard shortcuts for VoucherForm:
  * Ctrl+Enter / Shift+Enter (save), Esc (close), F8 (delete row), F4 (account picker),
  * F3 (open linked warehouse slip), F5 (price calculator), Ctrl+Shift+E (debt),
- * Ctrl+Shift+D (duplicate row), Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z (undo/redo),
- * Ctrl+Q (focus customer), Ctrl+ / Ctrl- (add/delete row).
+ * Ctrl+Shift+H (detailed debt reconciliation with items), Ctrl+Shift+D (duplicate row),
+ * Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z (undo/redo), Ctrl+Q (focus customer), Ctrl+ / Ctrl- (add/delete row).
  */
 export function useVoucherShortcuts(params: UseVoucherShortcutsParams) {
   const ctxRef = useRef(params);
@@ -71,6 +73,16 @@ export function useVoucherShortcuts(params: UseVoucherShortcutsParams) {
         e.preventDefault();
         e.stopPropagation();
         ctx.openDebtLedger();
+      } else if (
+        (e.ctrlKey || e.metaKey) &&
+        e.shiftKey &&
+        !e.altKey &&
+        (e.key.toLowerCase() === "h" || e.code === "KeyH")
+      ) {
+        if (!ctx.onViewDebtReconciliation) return;
+        e.preventDefault();
+        e.stopPropagation();
+        ctx.openDebtReconciliation();
       } else if (
         ctx.isEditable &&
         (e.ctrlKey || e.metaKey) &&

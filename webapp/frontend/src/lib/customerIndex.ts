@@ -268,6 +268,27 @@ export function searchCustomers(q: string, limit = 50): AutocompleteOption[] {
   }));
 }
 
+export const CUSTOMER_AUTOCOMPLETE_PROPS = {
+  openOnTypeOnly: true,
+  debounceMs: 30,
+  maxResults: 30,
+  dropdownMinWidth: 680,
+} as const;
+
+export const CUSTOMER_LOOKUP_CELL_PROPS = {
+  debounceMs: 30,
+  maxResults: 30,
+  dropdownMinWidth: 680,
+} as const;
+
+export async function fetchCustomerAutocompleteOptions(
+  query: string,
+  limit: number = CUSTOMER_AUTOCOMPLETE_PROPS.maxResults,
+): Promise<AutocompleteOption[]> {
+  await initCustomerIndex();
+  return searchCustomers(query, limit);
+}
+
 export function getCustomer(maDt: string): KhachHangItem | null {
   const clean = (maDt || "").trim().toUpperCase();
   if (!clean) return null;

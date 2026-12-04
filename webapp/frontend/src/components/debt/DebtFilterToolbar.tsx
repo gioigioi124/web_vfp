@@ -2,6 +2,7 @@ import React from "react";
 import { Search } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Autocomplete, AutocompleteOption } from "../ui/Autocomplete";
+import { CUSTOMER_AUTOCOMPLETE_PROPS } from "../../lib/customerIndex";
 
 export interface DebtFilterToolbarProps {
   fromDate: string;
@@ -18,6 +19,7 @@ export interface DebtFilterToolbarProps {
   onMaDtEnter: () => void;
   onSearch: () => void;
   fetchCustomers: (query: string) => Promise<AutocompleteOption[]>;
+  extraActions?: React.ReactNode;
 }
 
 export const DebtFilterToolbar: React.FC<DebtFilterToolbarProps> = ({
@@ -35,6 +37,7 @@ export const DebtFilterToolbar: React.FC<DebtFilterToolbarProps> = ({
   onMaDtEnter,
   onSearch,
   fetchCustomers,
+  extraActions,
 }) => (
   <section
     className="bg-neutral-50 border-b border-neutral-300 px-3 py-2 text-xs shrink-0"
@@ -104,11 +107,8 @@ export const DebtFilterToolbar: React.FC<DebtFilterToolbarProps> = ({
                 }
               }}
               fetcher={fetchCustomers}
-              openOnTypeOnly
+              {...CUSTOMER_AUTOCOMPLETE_PROPS}
               hideIcon
-              debounceMs={30}
-              maxResults={30}
-              dropdownMinWidth={320}
               placeholder="Mã / Tên KH..."
               className="h-9 md:h-7 uppercase font-bold text-xs border-neutral-300 rounded-r-none text-primary-800"
             />
@@ -147,6 +147,8 @@ export const DebtFilterToolbar: React.FC<DebtFilterToolbarProps> = ({
           <Search className="w-3.5 h-3.5" />
           <span>Tìm kiếm</span>
         </Button>
+
+        {extraActions}
       </div>
     </div>
 

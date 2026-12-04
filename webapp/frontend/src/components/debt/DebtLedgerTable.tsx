@@ -473,7 +473,7 @@ export const DebtLedgerTable: React.FC<DebtLedgerTableProps> = ({
                     ? "font-bold text-amber-700"
                     : "font-medium text-neutral-600",
                 soCtClassName: isDrillable
-                  ? "text-primary-700 underline decoration-dotted cursor-pointer"
+                  ? "text-primary-700 cursor-pointer"
                   : isCreditRow
                     ? "text-emerald-700"
                     : "text-primary-700",

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import {
   ALL_NAV_ITEMS,
+  matchesNavItemRoute,
   NAV_GROUPS,
   NavModuleItem,
 } from "../../config/accountingModules";
@@ -19,7 +20,34 @@ import { ModuleIcon } from "./ModuleIcon";
 
 const PINNED_STORAGE_KEY = "accountingSidebar.pinnedIds";
 const COLLAPSED_GROUPS_KEY = "accountingSidebar.collapsedGroups";
-const DEFAULT_PINNED = ["C1", "C2", "C3", "C4", "cash-ledger", "X1"];
+const DEFAULT_PINNED = ["cash-bank-vouchers", "cash-ledger", "sales-vouchers"];
+const LEGACY_PIN_ID_MAP: Record<string, string> = {
+  C1: "cash-bank-vouchers",
+  C2: "cash-bank-vouchers",
+  C3: "cash-bank-vouchers",
+  C4: "cash-bank-vouchers",
+  X1: "sales-vouchers",
+  N5: "sales-vouchers",
+  KH: "sales-vouchers",
+};
+
+function loadPinnedIds(): string[] {
+  try {
+    const raw = window.localStorage.getItem(PINNED_STORAGE_KEY);
+    if (!raw) return DEFAULT_PINNED;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_PINNED;
+    const mapped: string[] = [];
+    for (const x of parsed) {
+      if (typeof x !== "string") continue;
+      const nextId = LEGACY_PIN_ID_MAP[x] ?? x;
+      if (!mapped.includes(nextId)) mapped.push(nextId);
+    }
+    return mapped;
+  } catch {
+    return DEFAULT_PINNED;
+  }
+}
 
 function loadStringArray(key: string, fallback: string[]): string[] {
   try {
@@ -161,9 +189,7 @@ export const AccountingSidebar: React.FC<AccountingSidebarProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState("");
-  const [pinnedIds, setPinnedIds] = useState<string[]>(() =>
-    loadStringArray(PINNED_STORAGE_KEY, DEFAULT_PINNED),
-  );
+  const [pinnedIds, setPinnedIds] = useState<string[]>(loadPinnedIds);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>(() =>
     loadStringArray(COLLAPSED_GROUPS_KEY, [
       "purchases-ap",
@@ -176,8 +202,7 @@ export const AccountingSidebar: React.FC<AccountingSidebarProps> = ({
   const isFullyClosed = !isOverlay && width <= 0;
 
   const isItemActive = (item: NavModuleItem) =>
-    location.pathname === item.route ||
-    location.pathname.startsWith(`${item.route}/`);
+    matchesNavItemRoute(item, location.pathname);
 
   const handleTogglePin = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -230,6 +255,7 @@ export const AccountingSidebar: React.FC<AccountingSidebarProps> = ({
 
   const handleNavigate = (item: NavModuleItem) => {
     navigate(item.route);
+    onCollapse();
   };
 
   return (

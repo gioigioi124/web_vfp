@@ -29,10 +29,15 @@ const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { keys: ["F3"], desc: "Sửa chứng từ đang chọn" },
       { keys: ["F8"], desc: "Xóa chứng từ đang chọn" },
       { keys: ["F9"], desc: "Mở hộp thoại lọc / tìm kiếm chứng từ" },
+      { keys: ["F4"], desc: "Nhảy nhanh vào ô tìm kiếm Mã / Tên khách hàng (tương đương /)" },
       { keys: ["/"], desc: "Nhảy nhanh vào ô lọc khách hàng trên thanh công cụ" },
       {
         keys: ["Ctrl", "Shift", "E"],
         desc: "Mở Sổ chi tiết công nợ khách hàng (theo phiếu đang chọn)",
+      },
+      {
+        keys: ["Ctrl", "Shift", "H"],
+        desc: "Mở Đối chiếu công nợ chi tiết hàng hóa trong đơn (theo phiếu đang chọn)",
       },
       { keys: ["Space"], desc: "Đánh dấu / bỏ đánh dấu dòng để in hàng loạt" },
       { keys: ["Ctrl", "A"], desc: "Đánh dấu chọn tất cả chứng từ" },
@@ -78,6 +83,10 @@ const SHORTCUT_SECTIONS: ShortcutSection[] = [
         keys: ["Ctrl", "Shift", "E"],
         desc: "Mở Sổ chi tiết công nợ khách hàng hiện tại",
       },
+      {
+        keys: ["Ctrl", "Shift", "H"],
+        desc: "Mở Đối chiếu công nợ chi tiết hàng hóa của khách hàng hiện tại",
+      },
       { keys: ["Alt", "K"], desc: "Mở / đóng bảng Đếm hàng khuyến mại" },
       { keys: ["Ctrl", "Q"], desc: "Nhảy nhanh và bôi đen ô Mã đối tượng" },
       {
@@ -109,7 +118,8 @@ const SHORTCUT_SECTIONS: ShortcutSection[] = [
         desc: "(Sổ công nợ — ô lọc) Tìm kiếm; (trên dòng) Xem hóa đơn ở chế độ sửa",
       },
       { keys: ["F3"], desc: "(Sổ công nợ / Chọn phiếu kho) Mở hoặc sửa chứng từ đang chọn" },
-      { keys: ["Ctrl", "E"], desc: "(Sổ công nợ) Xuất dữ liệu ra Excel (.csv UTF-8)" },
+      { keys: ["Ctrl", "E"], desc: "(Sổ công nợ / Đối chiếu CT) Xuất dữ liệu ra Excel (.csv UTF-8)" },
+      { keys: ["F7"], desc: "(Đối chiếu công nợ chi tiết) In bảng đối chiếu công nợ" },
       { keys: ["F4"], desc: "(Sổ công nợ) Nhảy nhanh về ô Mã đối tượng" },
       { keys: ["F5"], desc: "(Sổ công nợ) Tải lại dữ liệu" },
       { keys: ["Space"], desc: "(Chọn phiếu kho) Đánh dấu / bỏ chọn phiếu xuất kho" },
