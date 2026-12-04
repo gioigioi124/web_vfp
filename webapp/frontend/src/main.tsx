@@ -14,6 +14,7 @@ import {
 } from "./lib/productIndex";
 import { initCatalogCache } from "./lib/catalogCache";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { GlobalGridCalculator } from "./components/GlobalGridCalculator";
 import "./index.css";
 
 const CashVoucherWorkspace = lazy(() =>
@@ -306,6 +307,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="*" element={<Navigate to="/sales-invoices" replace />} />
           </Route>
         </Routes>
+        <GlobalGridCalculator />
       </BrowserRouter>
     </ErrorBoundary>
   </React.StrictMode>,

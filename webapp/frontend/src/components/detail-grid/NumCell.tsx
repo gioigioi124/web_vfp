@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   formatCompactNumber,
   formatLiveNumberInput,
@@ -73,6 +73,27 @@ export const NumCell: React.FC<NumCellProps> = ({
   const { mode, modeRef, setMode } = useExcelCellMode();
   // Cờ hủy: khi Esc -> không commit giá trị đang sửa (khôi phục giá trị cũ).
   const cancelRef = useRef(false);
+  const onCommitRef = useRef(onCommit);
+  onCommitRef.current = onCommit;
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    const handleCalcApply = (ev: Event) => {
+      if (disabled) return;
+      const customEv = ev as CustomEvent<{ value?: number }>;
+      const rawVal = customEv.detail?.value;
+      if (typeof rawVal !== "number" || !Number.isFinite(rawVal)) return;
+      ev.preventDefault();
+      cancelRef.current = false;
+      setText(null);
+      setMode("select");
+      onCommitRef.current(integerOnly ? Math.round(rawVal) : rawVal);
+      selectAllLater(el);
+    };
+    el.addEventListener("vfp:calc-apply", handleCalcApply);
+    return () => el.removeEventListener("vfp:calc-apply", handleCalcApply);
+  }, [disabled, integerOnly, setMode]);
   const formatVal = (v?: number | null) => {
     if (blankWhenZero && (!v || Number(v) === 0)) return "";
     if (noDecimals) {

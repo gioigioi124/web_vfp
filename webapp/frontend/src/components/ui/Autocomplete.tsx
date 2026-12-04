@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 import { HighlightText } from "./HighlightText";
 import { Loader2, Search } from "lucide-react";
+import { popDropdown, pushDropdown } from "../../lib/modalLock";
 
 export interface AutocompleteOption {
   value: string;
@@ -129,6 +130,12 @@ export const Autocomplete: React.FC<AutocompleteProps> = ({
       maxHeight,
     });
   };
+
+  useEffect(() => {
+    if (!open) return;
+    pushDropdown();
+    return () => popDropdown();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;

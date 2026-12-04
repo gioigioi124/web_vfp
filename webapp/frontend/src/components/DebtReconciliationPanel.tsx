@@ -15,7 +15,7 @@ import {
 } from "../types/debt";
 import { VoucherFullDetail } from "../types/voucher";
 import { VoucherForm } from "./VoucherForm";
-import { useModalLock } from "../lib/modalLock";
+import { canModalHandleEscape, isTopModal, useModalLock } from "../lib/modalLock";
 import { Button } from "./ui/Button";
 import { AutocompleteOption } from "./ui/Autocomplete";
 import {
@@ -338,8 +338,9 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (viewVoucher) return;
+      if (viewVoucher || !isTopModal(panelRef)) return;
       if (e.key === "Escape") {
+        if (!canModalHandleEscape(panelRef)) return;
         e.preventDefault();
         e.stopPropagation();
         onClose();

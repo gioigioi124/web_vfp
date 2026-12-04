@@ -9,6 +9,7 @@ import {
   selectAllLater,
   useExcelCellMode,
 } from "./excelCell";
+import { popDropdown, pushDropdown } from "../../lib/modalLock";
 
 export interface VfpOption {
   value: string;
@@ -133,6 +134,12 @@ export const VfpLookupCell: React.FC<VfpLookupCellProps> = React.memo(({
       maxWidth: avail,
     });
   }, [dropdownMinWidth]);
+
+  useEffect(() => {
+    if (!open) return;
+    pushDropdown();
+    return () => popDropdown();
+  }, [open]);
 
   const close = useCallback(() => {
     reqSeqRef.current++;

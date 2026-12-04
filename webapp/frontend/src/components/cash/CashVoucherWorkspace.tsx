@@ -24,7 +24,7 @@ import { VoucherPagination } from "../../types/voucher";
 import { cachedFetch, invalidate, peek } from "../../lib/apiCache";
 import { formatDate, getTodayDate } from "../../lib/format";
 import { useHotkeys } from "../../hooks/useHotkeys";
-import { useModalLock } from "../../lib/modalLock";
+import { isTopModal, useModalLock } from "../../lib/modalLock";
 import { HeaderModeTab, TopHeaderBar } from "../TopHeaderBar";
 import { CashVoucherList } from "./CashVoucherList";
 import {
@@ -397,6 +397,7 @@ export const CashVoucherWorkspace: React.FC<CashVoucherWorkspaceProps> = ({
   useEffect(() => {
     if (!deleteTarget) return;
     const onKey = (e: KeyboardEvent) => {
+      if (!isTopModal(deleteDialogRef)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         setDeleteTarget(null);

@@ -10,7 +10,7 @@ import React, {
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useVouchers } from "./hooks/useVouchers";
 import { useHotkeys } from "./hooks/useHotkeys";
-import { useModalLock } from "./lib/modalLock";
+import { isTopModal, useModalLock } from "./lib/modalLock";
 import { peek, invalidate, removeKey } from "./lib/apiCache";
 import { initCustomerIndex, getCustomer } from "./lib/customerIndex";
 import { VoucherList } from "./components/VoucherList";
@@ -905,6 +905,7 @@ export function App({
   useEffect(() => {
     if (!deleteTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopModal(deleteDialogRef)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();

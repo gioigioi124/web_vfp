@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { isModalOpen } from "../../lib/modalLock";
+import { isDropdownOpen, isModalOpen } from "../../lib/modalLock";
 
 export interface UseVoucherShortcutsParams {
   isEditable: boolean;
@@ -131,6 +131,7 @@ export function useVoucherShortcuts(params: UseVoucherShortcutsParams) {
           ctx.handleUndo();
         }
       } else if (e.key === "Escape") {
+        if (isDropdownOpen()) return;
         e.preventDefault();
         ctx.requestClose();
       } else if (e.key === "F8" && ctx.isEditable) {

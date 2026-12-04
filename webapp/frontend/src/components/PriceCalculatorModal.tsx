@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, X } from "lucide-react";
 import { round } from "../lib/calc";
-import { useModalLock } from "../lib/modalLock";
+import { isTopModal, useModalLock } from "../lib/modalLock";
 
 type BinaryOp = "+" | "-" | "*" | "/";
 
@@ -103,6 +103,10 @@ interface PriceCalculatorModalProps {
   rowNumber: number;
   itemCode?: string;
   itemName?: string;
+  contextLabel?: string;
+  titleText?: string;
+  applyLabel?: string;
+  readOnly?: boolean;
   initialValue: number;
   onApply: (value: number) => void;
   onClose: () => void;
@@ -150,6 +154,10 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
   rowNumber,
   itemCode,
   itemName,
+  contextLabel,
+  titleText,
+  applyLabel = "Điền giá trị",
+  readOnly = false,
   initialValue,
   onApply,
   onClose,
@@ -160,11 +168,48 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
   const [awaitingNext, setAwaitingNext] = useState<boolean>(false);
   const [historyLabel, setHistoryLabel] = useState<string>("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({
+    x: 0,
+    y: 0,
+  });
 
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      dragCleanupRef.current?.();
+    };
+  }, []);
 
   useModalLock(isOpen, dialogRef);
+
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleCaptureKey = (e: KeyboardEvent) => {
+      if (!isTopModal(dialogRef)) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCloseRef.current();
+      } else if (
+        e.altKey &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
+        (e.key.toLowerCase() === "c" || e.code === "KeyC")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", handleCaptureKey, true);
+    return () => window.removeEventListener("keydown", handleCaptureKey, true);
+  }, [isOpen]);
 
   const latestInitialRef = useRef(initialValue);
   latestInitialRef.current = initialValue;
@@ -182,19 +227,21 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     const initVal = latestInitialRef.current;
-    const initText = initVal > 0 ? formatCalcNumber(initVal) : "0";
+    const hasNonZero = Number.isFinite(initVal) && initVal !== 0;
+    const initText = hasNonZero ? formatCalcNumber(initVal) : "0";
     setInputText(initText);
     setPendingValue(null);
     setPendingOp(null);
-    setAwaitingNext(initVal > 0);
+    setAwaitingNext(hasNonZero);
     setHistoryLabel("");
     setSubmitError(null);
+    setDragOffset({ x: 0, y: 0 });
 
     const placeCaretAtEnd = () => {
       const el = inputRef.current;
       if (!el) return;
       el.focus();
-      if (initVal > 0) {
+      if (hasNonZero) {
         el.select();
       } else {
         const len = el.value.length;
@@ -345,15 +392,27 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
     focusEnd(pctText.length);
   };
 
-  const handleEquals = () => {
+  const handleEquals = (selectAfter = false) => {
     setSubmitError(null);
+    const selectOrFocusEnd = (len: number) => {
+      if (selectAfter) {
+        window.requestAnimationFrame(() => {
+          const el = inputRef.current;
+          if (!el) return;
+          el.focus();
+          el.select();
+        });
+      } else {
+        focusEnd(len);
+      }
+    };
     if (pendingOp === null || pendingValue === null) {
       const cur = round(parseNumberText(inputText), 2);
       const formatted = formatCalcNumber(cur);
       setInputText(formatted);
       setAwaitingNext(true);
       setHistoryLabel("");
-      focusEnd(formatted.length);
+      selectOrFocusEnd(formatted.length);
       return;
     }
 
@@ -365,7 +424,7 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
       setPendingOp(null);
       setAwaitingNext(true);
       setHistoryLabel("");
-      focusEnd(formatted.length);
+      selectOrFocusEnd(formatted.length);
       return;
     }
 
@@ -383,7 +442,7 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
     setPendingValue(null);
     setPendingOp(null);
     setAwaitingNext(true);
-    focusEnd(formatted.length);
+    selectOrFocusEnd(formatted.length);
   };
 
   const handleClear = () => {
@@ -393,6 +452,7 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
     setAwaitingNext(false);
     setHistoryLabel("");
     setSubmitError(null);
+    setDragOffset({ x: 0, y: 0 });
     focusEnd(1);
   };
 
@@ -471,11 +531,43 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
     }
   };
 
+  const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    if ((e.target as HTMLElement | null)?.closest("button")) return;
+    e.preventDefault();
+    dragCleanupRef.current?.();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const originX = dragOffset.x;
+    const originY = dragOffset.y;
+
+    const onMove = (ev: PointerEvent) => {
+      setDragOffset({
+        x: originX + (ev.clientX - startX),
+        y: originY + (ev.clientY - startY),
+      });
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      dragCleanupRef.current = null;
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    dragCleanupRef.current = onUp;
+  };
+
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[95] flex items-center justify-center bg-transparent"
+      data-purpose="grid-calculator-modal"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
           e.preventDefault();
@@ -486,36 +578,43 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
     >
       <div
         ref={dialogRef}
-        className="bg-white rounded shadow-2xl border border-neutral-300 w-[260px] overflow-hidden"
+        style={{
+          transform: `translate3d(${dragOffset.x}px, ${dragOffset.y}px, 0)`,
+        }}
+        className="bg-white rounded-md shadow-[0_12px_36px_rgba(15,23,42,0.28)] border border-primary-700/35 w-[268px] overflow-hidden"
         role="dialog"
         aria-modal="true"
-        aria-label="Máy tính đơn giá"
+        aria-label={titleText || "Máy tính"}
       >
-        {/* Header */}
-        <div className="bg-primary-800 text-white px-2.5 py-1.5 flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <Calculator className="w-3.5 h-3.5 text-primary-200" />
-            <span className="font-bold text-[11px] uppercase tracking-wide">
-              F5: Máy tính đơn giá
+        {/* Header (kéo thả để dời vị trí khi cần nhìn số bên dưới) */}
+        <div
+          onPointerDown={handleHeaderPointerDown}
+          title="Kéo tiêu đề để di chuyển máy tính"
+          className="bg-primary-800 text-white px-2.5 py-1.5 flex items-center justify-between cursor-move select-none touch-none"
+        >
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Calculator className="w-3.5 h-3.5 text-primary-200 shrink-0" />
+            <span className="font-bold text-[11px] uppercase tracking-wide truncate">
+              {titleText || (readOnly ? "Alt+C: Máy tính (chỉ xem)" : "Alt+C: Máy tính")}
             </span>
           </div>
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
             onClick={onClose}
-            className="text-white/80 hover:text-white cursor-pointer"
+            className="text-white/80 hover:text-white cursor-pointer shrink-0"
             title="Đóng (Esc)"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        {/* Row info */}
+        {/* Row / cell context */}
         <div className="px-2.5 py-1 bg-neutral-50 border-b border-neutral-200 text-[10.5px] text-neutral-600">
           <div className="flex items-center justify-between gap-1.5">
             <span className="font-semibold text-neutral-800 truncate">
-              Dòng #{rowNumber}
-              {itemCode ? ` · ${itemCode}` : ""}
+              {contextLabel ||
+                `Dòng #${rowNumber}${itemCode ? ` · ${itemCode}` : ""}`}
             </span>
             <span className="font-mono text-neutral-500 shrink-0">
               {formatCalcNumber(initialValue)}
@@ -590,7 +689,11 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
                 if (e.key === "Enter") {
                   e.preventDefault();
                   e.stopPropagation();
-                  handleApply();
+                  if (readOnly) {
+                    handleEquals(true);
+                  } else {
+                    handleApply();
+                  }
                 } else if (e.key === "Escape") {
                   e.preventDefault();
                   e.stopPropagation();
@@ -699,19 +802,35 @@ export const PriceCalculatorModal: React.FC<PriceCalculatorModalProps> = ({
             onClick={onClose}
             className="h-9 sm:h-auto px-3 sm:px-2 py-1 sm:py-0.5 bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-300 rounded text-xs sm:text-[11px] font-medium cursor-pointer"
           >
-            Hủy <kbd className="ml-0.5 text-[9px]">Esc</kbd>
+            {readOnly ? "Đóng" : "Hủy"}{" "}
+            <kbd className="ml-0.5 text-[9px]">Esc</kbd>
           </button>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={handleApply}
-            className="h-9 sm:h-auto px-3.5 sm:px-2.5 py-1 sm:py-0.5 bg-primary-700 hover:bg-primary-800 text-white rounded text-xs sm:text-[11px] font-semibold cursor-pointer shadow-sm"
-          >
-            Điền đơn giá{" "}
-            <kbd className="ml-0.5 bg-primary-900/40 text-primary-100 border-primary-600 text-[9px]">
-              Enter
-            </kbd>
-          </button>
+          {readOnly ? (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => handleEquals(true)}
+              className="h-9 sm:h-auto px-3.5 sm:px-2.5 py-1 sm:py-0.5 bg-primary-700 hover:bg-primary-800 text-white rounded text-xs sm:text-[11px] font-semibold cursor-pointer shadow-sm"
+              title="Tính kết quả để xem / Ctrl+C copy thủ công"
+            >
+              Tính ={" "}
+              <kbd className="ml-0.5 bg-primary-900/40 text-primary-100 border-primary-600 text-[9px]">
+                Enter
+              </kbd>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleApply}
+              className="h-9 sm:h-auto px-3.5 sm:px-2.5 py-1 sm:py-0.5 bg-primary-700 hover:bg-primary-800 text-white rounded text-xs sm:text-[11px] font-semibold cursor-pointer shadow-sm"
+            >
+              {applyLabel}{" "}
+              <kbd className="ml-0.5 bg-primary-900/40 text-primary-100 border-primary-600 text-[9px]">
+                Enter
+              </kbd>
+            </button>
+          )}
         </div>
       </div>
     </div>

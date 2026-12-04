@@ -33,6 +33,7 @@ export interface VoucherFormModalsProps {
   // Price calculator (F5)
   showPriceCalc: boolean;
   calcInitialPrice: number;
+  calcTargetLabel?: string;
   onApplyCalculatedPrice: (price: number) => void;
   onClosePriceCalc: () => void;
 }
@@ -53,6 +54,7 @@ export const VoucherFormModals: React.FC<VoucherFormModalsProps> = ({
   onCloseAccountPicker,
   showPriceCalc,
   calcInitialPrice,
+  calcTargetLabel,
   onApplyCalculatedPrice,
   onClosePriceCalc,
 }) => {
@@ -175,6 +177,8 @@ export const VoucherFormModals: React.FC<VoucherFormModalsProps> = ({
             rowNumber={safeCalcIdx + 1}
             itemCode={items[safeCalcIdx]?.ma_vt}
             itemName={items[safeCalcIdx]?.ten_vt}
+            titleText={calcTargetLabel ? "F5: Máy tính" : "F5: Máy tính đơn giá"}
+            applyLabel={calcTargetLabel ? `Điền ${calcTargetLabel}` : "Điền đơn giá"}
             initialValue={calcInitialPrice}
             onApply={onApplyCalculatedPrice}
             onClose={onClosePriceCalc}

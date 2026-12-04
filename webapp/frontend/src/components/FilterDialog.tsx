@@ -3,7 +3,7 @@ import { Autocomplete, AutocompleteOption } from "./ui/Autocomplete";
 import { VoucherFilterParams } from "../types/voucher";
 import { Filter, X, Search } from "lucide-react";
 import { getTodayDate } from "../lib/format";
-import { useModalLock } from "../lib/modalLock";
+import { canModalHandleEscape, isTopModal, useModalLock } from "../lib/modalLock";
 import { initCatalogCache, searchKho, getKho } from "../lib/catalogCache";
 import {
   CUSTOMER_AUTOCOMPLETE_PROPS,
@@ -258,6 +258,7 @@ export const FilterDialog: React.FC<FilterDialogProps> = ({
     if (!isOpen) return;
 
     const onCaptureKeyDown = (e: KeyboardEvent) => {
+      if (!isTopModal(containerRef)) return;
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         e.stopPropagation();
@@ -267,6 +268,7 @@ export const FilterDialog: React.FC<FilterDialogProps> = ({
 
     const onBubbleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (!canModalHandleEscape(containerRef)) return;
         e.preventDefault();
         onClose();
       }

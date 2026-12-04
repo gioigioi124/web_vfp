@@ -31,8 +31,13 @@ import {
   getBoPhan,
 } from "../lib/catalogCache";
 import { calcLoai2Item, calcVoucherTotals } from "../lib/calc";
-import { isModalOpen, useModalLock } from "../lib/modalLock";
+import { isModalOpen, isTopModal, useModalLock } from "../lib/modalLock";
 import { PromotionCounter } from "./PromotionCounter";
+import {
+  applyCalculatedValueToCell,
+  extractGridCellNumber,
+  isEditableGridInput,
+} from "./GlobalGridCalculator";
 import { CopyPlus, Redo2, Table, Undo2 } from "lucide-react";
 import {
   buildVoucherSnapshot,
@@ -317,7 +322,11 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
   const accountInputRef = useRef<HTMLInputElement | null>(null);
   const [showPriceCalc, setShowPriceCalc] = useState<boolean>(false);
   const [calcInitialPrice, setCalcInitialPrice] = useState<number>(0);
+  const [calcTargetLabel, setCalcTargetLabel] = useState<string | undefined>(
+    undefined,
+  );
   const beforeCalcFocusRef = useRef<HTMLElement | null>(null);
+  const calcTargetInputRef = useRef<HTMLInputElement | null>(null);
   useModalLock(!!debtDialog, debtDialogRef);
   useModalLock(showAccountPicker, accountPickerRef);
 
@@ -333,6 +342,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
       accountInputRef.current?.focus();
     }, 30);
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopModal(accountPickerRef)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -366,6 +376,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
   useEffect(() => {
     if (!debtDialog) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopModal(debtDialogRef)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -1564,6 +1575,8 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
     if (showPriceCalc || isModalOpen()) return;
     const activeEl = document.activeElement as HTMLElement | null;
     beforeCalcFocusRef.current = activeEl;
+    calcTargetInputRef.current = null;
+    setCalcTargetLabel(undefined);
 
     const latestItems = itemsLatestRef.current;
     const safeIdx = Math.max(
@@ -1576,8 +1589,26 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
       activeEl instanceof HTMLInputElement &&
       activeEl.closest('[data-purpose="ledger-table-container"]')
     ) {
-      if (activeEl.dataset.field === "gia_nt9") {
-        nextInit = parseNumberInput(activeEl.value);
+      const td = activeEl.closest("td");
+      const table = activeEl.closest("table");
+      const colIdx = td ? td.cellIndex : -1;
+      const ths = table?.querySelectorAll("thead th");
+      const headerText =
+        colIdx >= 0 && ths?.[colIdx]
+          ? (ths[colIdx].textContent || "").replace(/\s+/g, " ").trim()
+          : "";
+      const { isNumeric, value } = extractGridCellNumber(
+        activeEl.value,
+        activeEl,
+        td,
+        headerText,
+      );
+      if (isNumeric && isEditableGridInput(activeEl)) {
+        nextInit = value;
+        if (activeEl.dataset.field !== "gia_nt9") {
+          calcTargetInputRef.current = activeEl;
+          setCalcTargetLabel(headerText || "giá trị");
+        }
       }
       activeEl.blur();
     }
@@ -1661,6 +1692,8 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
 
   const handleClosePriceCalc = useCallback(() => {
     setShowPriceCalc(false);
+    calcTargetInputRef.current = null;
+    setCalcTargetLabel(undefined);
     const prevEl = beforeCalcFocusRef.current;
     beforeCalcFocusRef.current = null;
     if (prevEl && document.contains(prevEl)) {
@@ -1669,10 +1702,23 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
   }, []);
 
   const handleApplyCalculatedPrice = (calculatedPrice: number) => {
-    const safeIdx = Math.max(0, Math.min(activeRowIndex, items.length - 1));
-    const targetRow = itemsLatestRef.current[safeIdx] ?? items[safeIdx];
+    const targetInput = calcTargetInputRef.current;
+    calcTargetInputRef.current = null;
+    setCalcTargetLabel(undefined);
+    const prevEl = beforeCalcFocusRef.current;
     beforeCalcFocusRef.current = null;
     setShowPriceCalc(false);
+
+    if (targetInput && targetInput.isConnected && isEditableGridInput(targetInput)) {
+      applyCalculatedValueToCell(targetInput, calculatedPrice);
+      if (prevEl && prevEl.isConnected) {
+        window.setTimeout(() => prevEl.focus(), 0);
+      }
+      return;
+    }
+
+    const safeIdx = Math.max(0, Math.min(activeRowIndex, items.length - 1));
+    const targetRow = itemsLatestRef.current[safeIdx] ?? items[safeIdx];
     if (targetRow) {
       // Cột 10 trong DetailGrid (variant="form") là ô Đơn giá (gia_nt9)
       detailGridRef.current?.scheduleFocusCell(safeIdx, 10);
@@ -1987,6 +2033,7 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
         onCloseAccountPicker={() => setShowAccountPicker(false)}
         showPriceCalc={showPriceCalc}
         calcInitialPrice={calcInitialPrice}
+        calcTargetLabel={calcTargetLabel}
         onApplyCalculatedPrice={handleApplyCalculatedPrice}
         onClosePriceCalc={handleClosePriceCalc}
       />

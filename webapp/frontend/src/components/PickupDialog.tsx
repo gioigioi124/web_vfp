@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { PickupSlip, PickupItem } from "../types/pickup";
 import { formatDate, formatQuantity, getTodayDate } from "../lib/format";
-import { useModalLock } from "../lib/modalLock";
+import { canModalHandleEscape, isTopModal, useModalLock } from "../lib/modalLock";
 import { useIsMobile } from "../hooks/useViewport";
 import { cachedFetch, peek, prime, invalidate } from "../lib/apiCache";
 import { arrowDir } from "./ui/excelCell";
@@ -682,6 +682,7 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
       return el instanceof HTMLSelectElement;
     };
     const onKey = (e: KeyboardEvent) => {
+      if (!isTopModal(containerRef)) return;
       const activeEl = document.activeElement;
       const typing = isTypingTarget(activeEl);
       const inCheckbox =
@@ -773,6 +774,7 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
         e.preventDefault();
         if (selectedStts.size > 0) handleAccept();
       } else if (e.key === "Escape") {
+        if (!canModalHandleEscape(containerRef)) return;
         e.preventDefault();
         e.stopPropagation();
         onClose();

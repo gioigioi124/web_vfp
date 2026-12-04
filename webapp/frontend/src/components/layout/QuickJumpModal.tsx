@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Search, X } from "lucide-react";
 import { ALL_NAV_ITEMS, NavModuleItem } from "../../config/accountingModules";
 import { normalizeSearchText, parseSearchQuery } from "../../lib/searchMatch";
-import { useModalLock } from "../../lib/modalLock";
+import { canModalHandleEscape, useModalLock } from "../../lib/modalLock";
 import { ModuleIcon } from "./ModuleIcon";
 
 interface QuickJumpModalProps {
@@ -76,6 +76,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") {
+                if (!canModalHandleEscape(containerRef)) return;
                 e.preventDefault();
                 onClose();
               } else if (e.key === "ArrowDown") {

@@ -16,7 +16,7 @@ import {
   searchTaiKhoan,
   getTaiKhoan,
 } from "../../lib/catalogCache";
-import { isModalOpen } from "../../lib/modalLock";
+import { isDropdownOpen, isModalOpen } from "../../lib/modalLock";
 import { Autocomplete, AutocompleteOption } from "../ui/Autocomplete";
 import { VoucherFormHeaderBar } from "../voucher-form/VoucherFormHeaderBar";
 import { VoucherFormFooter } from "../voucher-form/VoucherFormFooter";
@@ -587,6 +587,7 @@ export const CashVoucherForm: React.FC<CashVoucherFormProps> = ({
         e.preventDefault();
         if (!ctx.saving) void ctx.handleSave();
       } else if (e.key === "Escape") {
+        if (isDropdownOpen()) return;
         e.preventDefault();
         ctx.requestClose();
       } else if (e.key === "F8") {

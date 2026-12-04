@@ -16,7 +16,7 @@ import {
 } from "../../lib/format";
 import { useIsMobile } from "../../hooks/useViewport";
 import { MobileModuleDetailList } from "./MobileModuleDetailList";
-import { useModalLock } from "../../lib/modalLock";
+import { canModalHandleEscape, isTopModal, useModalLock } from "../../lib/modalLock";
 import {
   CUSTOMER_AUTOCOMPLETE_PROPS,
   CUSTOMER_LOOKUP_CELL_PROPS,
@@ -694,7 +694,9 @@ export const GenericVoucherFormModal: React.FC<GenericVoucherFormModalProps> = (
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopModal(modalRef)) return;
       if (e.key === "Escape") {
+        if (!canModalHandleEscape(modalRef)) return;
         e.preventDefault();
         onClose();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { RefreshCw } from "lucide-react";
-import { useModalLock } from "../lib/modalLock";
+import { isTopModal, useModalLock } from "../lib/modalLock";
 import {
   fetchPrintPayload,
   isPrintPayloadFresh,
@@ -260,6 +260,7 @@ export const PrintPreview: React.FC<PrintPreviewProps> = ({
   useEffect(() => {
     if (!isOpen || !isPreviewMode || printingFromPreview) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!isTopModal(dialogRef)) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isDropdownOpen, isModalOpen } from "../lib/modalLock";
 
 export interface HotkeyHandlers {
   onF2?: () => void;
@@ -64,6 +65,7 @@ export function useHotkeys(
     if (!isEnabled) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (isModalOpen()) return;
       const h = handlersRef.current;
       const activeEl = document.activeElement;
       const inText = isTextInput(activeEl);
@@ -230,6 +232,7 @@ export function useHotkeys(
           }
           return;
         case "Escape":
+          if (isDropdownOpen()) return;
           h.onEscape?.();
           return;
       }

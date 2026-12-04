@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
-import { useModalLock } from "../../lib/modalLock";
+import { canModalHandleEscape, useModalLock } from "../../lib/modalLock";
 
 export interface MobileSheetProps {
   isOpen: boolean;
@@ -34,6 +34,7 @@ export const MobileSheet: React.FC<MobileSheetProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (!canModalHandleEscape(containerRef)) return;
         e.preventDefault();
         onClose();
       }

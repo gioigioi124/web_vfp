@@ -9,7 +9,12 @@ import {
   resolvePromotionProgram,
 } from "../lib/promotionPrograms";
 import { formatCurrency, formatDate, formatQuantity } from "../lib/format";
-import { isModalOpen, useModalLock } from "../lib/modalLock";
+import {
+  canModalHandleEscape,
+  isModalOpen,
+  isTopModal,
+  useModalLock,
+} from "../lib/modalLock";
 import {
   Gift,
   X,
@@ -53,6 +58,7 @@ export const PromotionCounter: React.FC<PromotionCounterProps> = React.memo(({
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === "k") {
         if (!isOpen && isModalOpen()) return;
+        if (isOpen && !isTopModal(modalRef)) return;
         e.preventDefault();
         e.stopPropagation();
         setIsOpen((prev) => !prev);
@@ -67,6 +73,7 @@ export const PromotionCounter: React.FC<PromotionCounterProps> = React.memo(({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (!canModalHandleEscape(modalRef)) return;
         e.preventDefault();
         e.stopPropagation();
         setIsOpen(false);

@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Button } from "./Button";
-import { useModalLock } from "../../lib/modalLock";
+import { canModalHandleEscape, useModalLock } from "../../lib/modalLock";
 
 export interface DialogProps {
   isOpen: boolean;
@@ -27,6 +27,7 @@ export const Dialog: React.FC<DialogProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && isOpen) {
+        if (!canModalHandleEscape(containerRef)) return;
         onClose();
       }
     };

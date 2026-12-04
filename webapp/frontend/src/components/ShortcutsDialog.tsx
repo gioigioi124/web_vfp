@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Keyboard, Search, X } from "lucide-react";
-import { useModalLock } from "../lib/modalLock";
+import { canModalHandleEscape, useModalLock } from "../lib/modalLock";
 
 interface ShortcutsDialogProps {
   isOpen: boolean;
@@ -46,6 +46,7 @@ const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { keys: ["Ctrl", "End"], desc: "Xuống dòng cuối danh sách" },
       { keys: ["↑ ↓ ← →"], desc: "Di chuyển giữa các dòng và ô trong bảng" },
       { keys: ["Ctrl", "C"], desc: "Sao chép nhanh giá trị ô đang chọn" },
+      { keys: ["Alt", "C"], desc: "Mở Máy tính tại mọi ô grid (tự lấy số từ ô đang chọn)" },
     ],
   },
   {
@@ -93,7 +94,8 @@ const SHORTCUT_SECTIONS: ShortcutSection[] = [
         keys: ["Ctrl", "D"],
         desc: "(Tại ô Diễn giải) Cắt giữ lại 10 ký tự đầu của Diễn giải cũ",
       },
-      { keys: ["F5"], desc: "Mở Máy tính tính đơn giá cho dòng đang chọn" },
+      { keys: ["F5"], desc: "Mở Máy tính (điền kết quả vào ô số đang chọn / Đơn giá)" },
+      { keys: ["Alt", "C"], desc: "Mở Máy tính tại ô đang chọn trên mọi bảng grid" },
       { keys: ["F4"], desc: "Chọn nhanh Tài khoản Có (TK doanh thu) dòng đang chọn" },
       { keys: ["F3"], desc: "(Lưới X1 / N5) Mở sửa phiếu kho (Stt_PX) của dòng đang chọn" },
       { keys: ["Ctrl", "+"], desc: "Thêm dòng hàng hóa mới" },
@@ -122,6 +124,7 @@ const SHORTCUT_SECTIONS: ShortcutSection[] = [
       { keys: ["F7"], desc: "(Đối chiếu công nợ chi tiết) In bảng đối chiếu công nợ" },
       { keys: ["F4"], desc: "(Sổ công nợ) Nhảy nhanh về ô Mã đối tượng" },
       { keys: ["F5"], desc: "(Sổ công nợ) Tải lại dữ liệu" },
+      { keys: ["Alt", "C"], desc: "(Trên mọi bảng lưới) Mở Máy tính kèm số ở ô đang chọn" },
       { keys: ["Space"], desc: "(Chọn phiếu kho) Đánh dấu / bỏ chọn phiếu xuất kho" },
       { keys: ["Ctrl", "A"], desc: "(Chọn phiếu kho) Chọn tất cả / Ctrl+U bỏ chọn tất cả" },
       { keys: ["Ctrl", "Enter"], desc: "(Hộp thoại Lọc F9) Áp dụng điều kiện lọc ngay" },
@@ -148,6 +151,7 @@ export const ShortcutsDialog: React.FC<ShortcutsDialogProps> = ({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (!canModalHandleEscape(containerRef)) return;
         e.preventDefault();
         e.stopPropagation();
         onClose();

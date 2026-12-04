@@ -171,7 +171,12 @@ export const AppShell: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isCompactLayout && mobileDrawerOpen) {
+      if (
+        e.key === "Escape" &&
+        isCompactLayout &&
+        mobileDrawerOpen &&
+        !isModalOpen()
+      ) {
         e.preventDefault();
         setMobileDrawerOpen(false);
         return;
