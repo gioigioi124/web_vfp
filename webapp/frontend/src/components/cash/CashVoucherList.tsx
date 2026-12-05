@@ -14,11 +14,13 @@ import { CashDetailGrid } from "./CashDetailGrid";
 import { ReadOnlyGridInput } from "../detail-grid/ReadOnlyGridCell";
 import { useExcelGridNav } from "../ui/useExcelGridNav";
 import { Button } from "../ui/Button";
+import { SplitPaneDivider } from "../ui/SplitPaneDivider";
+import { PaginationBar } from "../ui/PaginationBar";
+import { useSplitPane } from "../../hooks/useSplitPane";
 import {
   Check,
   ChevronLeft,
   ChevronRight,
-  GripHorizontal,
   Info,
   Pencil,
   RefreshCw,
@@ -27,17 +29,6 @@ import {
 
 const SPLIT_STORAGE_KEY = "cashVoucherList.splitRatio";
 const DEFAULT_SPLIT_RATIO = 0.54;
-
-function loadSplitRatio(): number {
-  try {
-    const raw = window.localStorage.getItem(SPLIT_STORAGE_KEY);
-    const parsed = raw ? parseFloat(raw) : NaN;
-    if (Number.isFinite(parsed) && parsed >= 0.25 && parsed <= 0.8) return parsed;
-  } catch {
-    /* ignore */
-  }
-  return DEFAULT_SPLIT_RATIO;
-}
 
 interface CashVoucherListProps {
   config: CashVoucherModuleConfig;
@@ -79,45 +70,21 @@ export const CashVoucherList: React.FC<CashVoucherListProps> = React.memo(
   }) => {
     const isMobile = useIsMobile();
     const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-    const rootRef = useRef<HTMLDivElement | null>(null);
     const masterScrollRef = useRef<HTMLDivElement | null>(null);
     const rowRefs = useRef<Record<string, HTMLTableRowElement | null>>({});
-    const [splitRatio, setSplitRatio] = useState<number>(loadSplitRatio);
-    const [isDraggingSplit, setIsDraggingSplit] = useState(false);
+    const {
+      containerRef: rootRef,
+      splitRatio,
+      isDraggingSplit,
+      handleSplitterPointerDown,
+      resetSplitRatio,
+    } = useSplitPane({
+      storageKey: SPLIT_STORAGE_KEY,
+      defaultRatio: DEFAULT_SPLIT_RATIO,
+    });
 
     const activeVoucher =
       vouchers.find((v) => v.stt === selectedStt) || vouchers[vouchers.length - 1];
-
-    const handleSplitterPointerDown = useCallback((e: React.PointerEvent) => {
-      if (e.button !== 0 && e.pointerType === "mouse") return;
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("button, a, input, select, textarea")) return;
-      e.preventDefault();
-      const root = rootRef.current;
-      if (!root) return;
-      setIsDraggingSplit(true);
-      const rect = root.getBoundingClientRect();
-      const totalH = Math.max(200, rect.height);
-      const onMove = (ev: PointerEvent) => {
-        setSplitRatio(Math.min(0.8, Math.max(0.25, (ev.clientY - rect.top) / totalH)));
-      };
-      const onUp = (ev: PointerEvent) => {
-        const finalRatio = Math.min(0.8, Math.max(0.25, (ev.clientY - rect.top) / totalH));
-        setSplitRatio(finalRatio);
-        setIsDraggingSplit(false);
-        try {
-          window.localStorage.setItem(SPLIT_STORAGE_KEY, finalRatio.toFixed(3));
-        } catch {
-          /* ignore */
-        }
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onUp);
-      };
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onUp);
-    }, []);
 
     useLayoutEffect(() => {
       if (!selectedStt) return;
@@ -658,29 +625,12 @@ export const CashVoucherList: React.FC<CashVoucherListProps> = React.memo(
         </section>
 
         {/* Draggable Splitter + Summary + Pagination Bar */}
-        <div
+        <SplitPaneDivider
           onPointerDown={handleSplitterPointerDown}
-          onDoubleClick={() => {
-            setSplitRatio(DEFAULT_SPLIT_RATIO);
-            try {
-              window.localStorage.setItem(
-                SPLIT_STORAGE_KEY,
-                String(DEFAULT_SPLIT_RATIO),
-              );
-            } catch {
-              /* ignore */
-            }
-          }}
+          onDoubleClick={resetSplitRatio}
           title="Kéo lên/xuống để chỉnh chiều cao danh sách chứng từ (nháy đúp để đặt lại)"
-          className="bg-gradient-to-r from-neutral-200 via-neutral-100 to-neutral-200 hover:from-primary-100 hover:via-neutral-100 hover:to-primary-100 px-2.5 py-0.5 flex items-center justify-between gap-2 border-y border-neutral-300 flex-shrink-0 cursor-row-resize touch-none transition-colors"
-        >
-          <div className="flex items-center gap-2 text-xs text-neutral-700 min-w-0 truncate">
-            <GripHorizontal className="w-3.5 h-3.5 text-neutral-400 flex-shrink-0" />
-            <div
-              onPointerDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              className="flex items-center gap-1.5 min-w-0 truncate cursor-default"
-            >
+          leftContent={
+            <div className="flex items-center gap-1.5 text-xs text-neutral-700 min-w-0 truncate">
               <Info className="w-3.5 h-3.5 text-primary-600 flex-shrink-0" />
               {activeVoucher ? (
                 <span className="truncate">
@@ -704,63 +654,42 @@ export const CashVoucherList: React.FC<CashVoucherListProps> = React.memo(
                 </span>
               )}
             </div>
-          </div>
-
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-            className="flex items-center gap-2 text-[11px] flex-shrink-0 cursor-default"
-          >
-            <span className="text-neutral-600">
-              Tổng:{" "}
-              <strong className="font-mono text-neutral-900">
-                {pagination.total_records}
-              </strong>
-            </span>
-            {markedStts && markedStts.size > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
-                Chọn: {markedStts.size}
+          }
+          rightContent={
+            <div className="flex items-center gap-2 text-[11px] flex-shrink-0">
+              <span className="text-neutral-600">
+                Tổng:{" "}
+                <strong className="font-mono text-neutral-900">
+                  {pagination.total_records}
+                </strong>
               </span>
-            )}
-            <span className="text-neutral-300">|</span>
-            <span className="text-neutral-600">
-              Tổng lọc:{" "}
-              <strong className="font-mono text-primary-800">
-                {formatCurrency(
-                  summary.total_ttien_nt0 || summary.total_ttien_nt || 0,
-                  "VND",
-                )}{" "}
-                ₫
-              </strong>
-            </span>
-            <span className="text-neutral-300">|</span>
-            <span className="text-neutral-600">
-              Trang {pagination.page} / {pagination.total_pages}
-            </span>
-            <div className="flex items-center gap-0.5">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-5 px-1.5"
-                disabled={pagination.page <= 1}
-                onClick={() => onChangePage(pagination.page - 1)}
-                title="Trang trước"
-              >
-                <ChevronLeft className="w-3 h-3" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-5 px-1.5"
-                disabled={!pagination.has_next}
-                onClick={() => onChangePage(pagination.page + 1)}
-                title="Trang sau"
-              >
-                <ChevronRight className="w-3 h-3" />
-              </Button>
+              {markedStts && markedStts.size > 0 && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
+                  Chọn: {markedStts.size}
+                </span>
+              )}
+              <span className="text-neutral-300">|</span>
+              <span className="text-neutral-600">
+                Tổng lọc:{" "}
+                <strong className="font-mono text-primary-800">
+                  {formatCurrency(
+                    summary.total_ttien_nt0 || summary.total_ttien_nt || 0,
+                    "VND",
+                  )}{" "}
+                  ₫
+                </strong>
+              </span>
+              <span className="text-neutral-300">|</span>
+              <PaginationBar
+                page={pagination.page}
+                totalPages={pagination.total_pages}
+                hasNext={pagination.has_next}
+                loading={loading}
+                onChangePage={onChangePage}
+              />
             </div>
-          </div>
-        </div>
+          }
+        />
 
         {/* Bottom Detail Grid */}
         <section className="flex-1 min-h-[120px] flex flex-col overflow-hidden bg-white relative">
