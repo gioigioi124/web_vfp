@@ -1002,6 +1002,9 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
         is_over_limit: !!d.is_over_limit,
         is_near_limit: !!d.is_near_limit,
         status_message: d.status_message ?? "",
+        ma_nh_dt: d.ma_nh_dt ?? "",
+        ten_nh_dt: d.ten_nh_dt ?? "",
+        is_group_limit: !!d.is_group_limit,
       });
 
       const cached = peek<any>(cacheKey) || peek<any>(`debt:${cleanDt}`);
@@ -1025,6 +1028,10 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
 
           if (showWarningDialog) {
             const fmt = (n: number) => formatCurrency(n, "VND");
+            const groupLabel =
+              nextDebt.is_group_limit && nextDebt.ma_nh_dt
+                ? `${nextDebt.ma_nh_dt}${nextDebt.ten_nh_dt ? ` - ${nextDebt.ten_nh_dt}` : ""}`
+                : "";
             const extraCheckLine =
               excludeStt &&
               nextDebt.du_cuoi_kiem_tra !== undefined &&
@@ -1033,24 +1040,33 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
                 : "";
             if (nextDebt.is_over_limit) {
               setDebtDialog({
-                title: "Vượt quá hạn mức nợ",
+                title: groupLabel ? "Vượt quá hạn mức nợ nhóm" : "Vượt quá hạn mức nợ",
                 tone: "danger",
-                message:
-                  `Khách hàng ${cleanDt} vượt quá hạn mức nợ cho phép!\n\n` +
-                  `Dư nợ hiện tại: ${fmt(nextDebt.du_cuoi)}\n` +
-                  extraCheckLine +
-                  `Giới hạn nợ: ${fmt(nextDebt.gioi_han)}\n\n` +
-                  `Vui lòng kiểm tra lại trước khi lưu chứng từ.`,
+                message: groupLabel
+                  ? `Khách hàng ${cleanDt} (thuộc nhóm ${groupLabel}) vượt quá hạn mức nợ nhóm cho phép!\n\n` +
+                    `Tổng dư nợ nhóm hiện tại: ${fmt(nextDebt.du_cuoi)}\n` +
+                    extraCheckLine +
+                    `Giới hạn nợ nhóm: ${fmt(nextDebt.gioi_han)}\n\n` +
+                    `Vui lòng kiểm tra lại trước khi lưu chứng từ.`
+                  : `Khách hàng ${cleanDt} vượt quá hạn mức nợ cho phép!\n\n` +
+                    `Dư nợ hiện tại: ${fmt(nextDebt.du_cuoi)}\n` +
+                    extraCheckLine +
+                    `Giới hạn nợ: ${fmt(nextDebt.gioi_han)}\n\n` +
+                    `Vui lòng kiểm tra lại trước khi lưu chứng từ.`,
               });
             } else if (nextDebt.is_near_limit) {
               setDebtDialog({
-                title: "Đến hạn mức thanh toán",
+                title: groupLabel ? "Đến hạn mức thanh toán nhóm" : "Đến hạn mức thanh toán",
                 tone: "warning",
-                message:
-                  `Khách hàng ${cleanDt} đã chạm ngưỡng cảnh báo thanh toán.\n\n` +
-                  `Dư nợ hiện tại: ${fmt(nextDebt.du_cuoi)}\n` +
-                  extraCheckLine +
-                  `Ngưỡng cảnh báo: ${fmt(nextDebt.toi_han)}`,
+                message: groupLabel
+                  ? `Khách hàng ${cleanDt} (thuộc nhóm ${groupLabel}) đã chạm ngưỡng cảnh báo thanh toán của nhóm.\n\n` +
+                    `Tổng dư nợ nhóm hiện tại: ${fmt(nextDebt.du_cuoi)}\n` +
+                    extraCheckLine +
+                    `Ngưỡng cảnh báo nhóm: ${fmt(nextDebt.toi_han)}`
+                  : `Khách hàng ${cleanDt} đã chạm ngưỡng cảnh báo thanh toán.\n\n` +
+                    `Dư nợ hiện tại: ${fmt(nextDebt.du_cuoi)}\n` +
+                    extraCheckLine +
+                    `Ngưỡng cảnh báo: ${fmt(nextDebt.toi_han)}`,
               });
             }
           }
@@ -1470,7 +1486,9 @@ export const VoucherForm: React.FC<VoucherFormProps> = ({
           data?.detail?.message || data?.message || "Lỗi khi lưu chứng từ.";
         if (/hạn mức nợ|gioi han no|vượt quá hạn mức/i.test(msg)) {
           setDebtDialog({
-            title: "Vượt quá hạn mức nợ",
+            title: /hạn mức nợ nhóm|thuộc nhóm/i.test(msg)
+              ? "Vượt quá hạn mức nợ nhóm"
+              : "Vượt quá hạn mức nợ",
             tone: "danger",
             message: msg,
           });

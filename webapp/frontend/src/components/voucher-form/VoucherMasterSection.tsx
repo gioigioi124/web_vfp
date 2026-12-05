@@ -541,7 +541,14 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
               <>
                 <span className="text-neutral-300">|</span>
 
-                <div className="flex items-center gap-1.5">
+                <div
+                  className="flex items-center gap-1.5"
+                  title={
+                    debtInfo?.is_group_limit && debtInfo.ma_nh_dt
+                      ? `Giới hạn nợ nhóm ${debtInfo.ma_nh_dt}${debtInfo.ten_nh_dt ? ` (${debtInfo.ten_nh_dt})` : ""}`
+                      : undefined
+                  }
+                >
                   <label className="erp-label text-neutral-600 font-semibold">
                     Giới hạn nợ:
                   </label>
@@ -564,7 +571,11 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                               ? "text-amber-700 font-semibold"
                               : "text-neutral-700 font-medium"
                         }`}
-                        title="Mở sổ chi tiết công nợ [Ctrl+Shift+E]"
+                        title={
+                          debtInfo.is_group_limit && debtInfo.ma_nh_dt
+                            ? `Đang tính dư nợ & giới hạn theo nhóm ${debtInfo.ma_nh_dt}${debtInfo.ten_nh_dt ? ` (${debtInfo.ten_nh_dt})` : ""} · Bấm để mở sổ chi tiết công nợ [Ctrl+Shift+E]`
+                            : "Mở sổ chi tiết công nợ [Ctrl+Shift+E]"
+                        }
                       >
                         <CreditCard className="w-3.5 h-3.5 opacity-70" />
                         <span>
@@ -588,6 +599,11 @@ export const VoucherMasterSection: React.FC<VoucherMasterSectionProps> = ({
                               ? "text-amber-700 font-semibold"
                               : "text-neutral-700 font-medium"
                         }`}
+                        title={
+                          debtInfo.is_group_limit && debtInfo.ma_nh_dt
+                            ? `Đang tính dư nợ & giới hạn theo nhóm ${debtInfo.ma_nh_dt}${debtInfo.ten_nh_dt ? ` (${debtInfo.ten_nh_dt})` : ""}`
+                            : undefined
+                        }
                       >
                         <CreditCard className="w-3.5 h-3.5 opacity-70" />
                         <span>

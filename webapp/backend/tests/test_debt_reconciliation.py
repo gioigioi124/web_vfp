@@ -75,6 +75,13 @@ def test_debt_reconciliation_attaches_ctbh0_items_once_and_keeps_balances():
     assert second.ma_ct == "C1"
     assert second.items == []
 
+    # Verify TOP (5000) truncation was removed and non-CtBH voucher (C1 / S1_02) is skipped from CtBH0 query
+    ledger_sql, _ = fake_cur.executed[2]
+    assert "TOP (5000)" not in ledger_sql
+    ctbh0_sql, ctbh0_params = fake_cur.executed[3]
+    assert "CtBH0" in ctbh0_sql
+    assert ctbh0_params == ["S1_01"]
+
 
 def test_debt_reconciliation_handles_100pct_discount_zero_net_price():
     repo = DebtRepository()

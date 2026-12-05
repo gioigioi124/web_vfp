@@ -17,6 +17,16 @@ from app.schemas.debt import (
 logger = logging.getLogger("app.repositories.debt")
 
 
+_NON_CTBH_MA_CT_PREFIXES = ("C1", "C2", "PT", "PC", "BC", "BN", "PK", "KT")
+
+
+def _can_have_ctbh_items(ma_ct: str) -> bool:
+    code = (ma_ct or "").strip().upper()
+    if not code:
+        return True
+    return not code.startswith(_NON_CTBH_MA_CT_PREFIXES)
+
+
 class DebtRepository:
     def __init__(self):
         self.vp_db = settings.DB_VP
@@ -126,6 +136,278 @@ class DebtRepository:
         with get_db_cursor(self.vp_db) as c:
             return _run(c)
 
+    def _query_group_balance(
+        self,
+        ma_nh_dt: str,
+        tk: str,
+        today_str: str,
+        exclude_stt: str = "",
+        check_only: bool = False,
+        cur: Optional[Any] = None,
+    ) -> tuple[float, float, float, float, float, float]:
+        """
+        Query total net debt balance for a customer group (`Ma_Nh_Dt`) up to `today_str`.
+        Fast path: resolve group member `Ma_Dt` list from `DmDt` and aggregate SARGably
+        across `CdK` (opening balance) + `SoCai` (~55ms vs ~1,700ms for the encrypted group SP),
+        with `GL_Alert_ClosingAccount4CustomerGroup` + `SoCai` fallback for large groups/errors.
+        """
+        tk_prefix = (tk or "131").strip() or "131"
+        tk_param = f"{tk_prefix}%"
+        clean_stt = (exclude_stt or "").strip()
+
+        members_sql = f"""
+            SELECT RTRIM(Ma_Dt)
+            FROM {self.sys_db}.dbo.DmDt WITH (NOLOCK)
+            WHERE Ma_Nh_Dt = ?
+        """
+
+        sp_sql = f"""
+            SET NOCOUNT ON;
+            DECLARE @p_Du_No numeric(18,2), @p_Du_Co numeric(18,2);
+            EXEC {self.vp_db}.dbo.GL_Alert_ClosingAccount4CustomerGroup
+                @p_Ma_Dvcs='S1',
+                @p_Ngay_Ct=?,
+                @p_Tk=?,
+                @p_Ma_Nh_Dt=?,
+                @p_Du_No=@p_Du_No OUTPUT,
+                @p_Du_Co=@p_Du_Co OUTPUT;
+            SELECT @p_Du_No AS Du_No, @p_Du_Co AS Du_Co;
+        """
+
+        debit_sql = f"""
+            SELECT
+                ISNULL(SUM(s.Tien), 0)    AS ps_no,
+                ISNULL(SUM(s.Tien_Nt), 0) AS ps_no_nt
+            FROM {self.vp_db}.dbo.SoCai s WITH (NOLOCK)
+            JOIN {self.sys_db}.dbo.DmDt d WITH (NOLOCK) ON d.Ma_Dt = s.Ma_Dt_No
+            WHERE s.Tk_No LIKE ? AND d.Ma_Nh_Dt = ? AND s.Ngay_Ct <= ?
+        """
+        credit_sql = f"""
+            SELECT
+                ISNULL(SUM(s.Tien), 0)    AS ps_co,
+                ISNULL(SUM(s.Tien_Nt), 0) AS ps_co_nt
+            FROM {self.vp_db}.dbo.SoCai s WITH (NOLOCK)
+            JOIN {self.sys_db}.dbo.DmDt d WITH (NOLOCK) ON d.Ma_Dt = s.Ma_Dt_Co
+            WHERE s.Tk_Co LIKE ? AND d.Ma_Nh_Dt = ? AND s.Ngay_Ct <= ?
+        """
+
+        def _run(c: Any) -> tuple[float, float, float, float, float, float]:
+            ps_no = 0.0
+            ps_co = 0.0
+            ps_no_nt = 0.0
+            ps_co_nt = 0.0
+            du_cuoi = 0.0
+            du_cuoi_check = 0.0
+            fast_done = False
+
+            members: List[str] = []
+            members_ok = False
+            try:
+                c.execute(members_sql, [ma_nh_dt])
+                raw_rows = c.fetchall() or []
+                members = list(dict.fromkeys(
+                    str(r[0]).strip()
+                    for r in raw_rows
+                    if r and r[0] and str(r[0]).strip()
+                ))
+                members_ok = True
+            except Exception as e:
+                logger.warning(f"Error querying DmDt members for group ({ma_nh_dt}): {e}")
+                members = []
+
+            if members_ok and not members:
+                return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+
+            if 0 < len(members) <= 350:
+                ph = ",".join(["?"] * len(members))
+                try:
+                    if clean_stt and check_only:
+                        fast_sql = f"""
+                            SELECT
+                                ISNULL((SELECT SUM(ISNULL(Du_No, 0) - ISNULL(Du_Co, 0))
+                                        FROM {self.vp_db}.dbo.CdK WITH (NOLOCK)
+                                        WHERE Ma_DvCs = 'S1' AND Tk LIKE ? AND Ma_Dt IN ({ph})), 0) AS du_dau,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_No LIKE ? AND Ma_Dt_No IN ({ph}) AND Ngay_Ct <= ? AND Stt <> ?), 0) AS ps_no,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_Co LIKE ? AND Ma_Dt_Co IN ({ph}) AND Ngay_Ct <= ? AND Stt <> ?), 0) AS ps_co
+                        """
+                        params = [
+                            tk_param, *members,
+                            tk_param, *members, today_str, clean_stt,
+                            tk_param, *members, today_str, clean_stt,
+                        ]
+                        c.execute(fast_sql, params)
+                        row = c.fetchone()
+                        if row:
+                            du_dau = float(row[0] or 0.0)
+                            raw_no = float(row[1] or 0.0)
+                            raw_co = float(row[2] or 0.0)
+                            du_cuoi_check = du_dau + raw_no - raw_co
+                            du_cuoi = du_cuoi_check
+                            ps_no = max(du_dau, 0.0) + raw_no
+                            ps_co = max(-du_dau, 0.0) + raw_co
+                            fast_done = True
+                    elif clean_stt:
+                        fast_sql = f"""
+                            SELECT
+                                ISNULL((SELECT SUM(ISNULL(Du_No, 0) - ISNULL(Du_Co, 0))
+                                        FROM {self.vp_db}.dbo.CdK WITH (NOLOCK)
+                                        WHERE Ma_DvCs = 'S1' AND Tk LIKE ? AND Ma_Dt IN ({ph})), 0) AS du_dau,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_No LIKE ? AND Ma_Dt_No IN ({ph}) AND Ngay_Ct <= ?), 0) AS ps_no,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_Co LIKE ? AND Ma_Dt_Co IN ({ph}) AND Ngay_Ct <= ?), 0) AS ps_co,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_No LIKE ? AND Ma_Dt_No IN ({ph}) AND Ngay_Ct <= ? AND Stt = ?), 0) AS stt_no,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_Co LIKE ? AND Ma_Dt_Co IN ({ph}) AND Ngay_Ct <= ? AND Stt = ?), 0) AS stt_co
+                        """
+                        params = [
+                            tk_param, *members,
+                            tk_param, *members, today_str,
+                            tk_param, *members, today_str,
+                            tk_param, *members, today_str, clean_stt,
+                            tk_param, *members, today_str, clean_stt,
+                        ]
+                        c.execute(fast_sql, params)
+                        row = c.fetchone()
+                        if row:
+                            du_dau = float(row[0] or 0.0)
+                            raw_no = float(row[1] or 0.0)
+                            raw_co = float(row[2] or 0.0)
+                            stt_no = float(row[3] or 0.0)
+                            stt_co = float(row[4] or 0.0)
+                            du_cuoi = du_dau + raw_no - raw_co
+                            du_cuoi_check = du_cuoi - (stt_no - stt_co)
+                            ps_no = max(du_dau, 0.0) + raw_no
+                            ps_co = max(-du_dau, 0.0) + raw_co
+                            fast_done = True
+                    else:
+                        fast_sql = f"""
+                            SELECT
+                                ISNULL((SELECT SUM(ISNULL(Du_No, 0) - ISNULL(Du_Co, 0))
+                                        FROM {self.vp_db}.dbo.CdK WITH (NOLOCK)
+                                        WHERE Ma_DvCs = 'S1' AND Tk LIKE ? AND Ma_Dt IN ({ph})), 0) AS du_dau,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_No LIKE ? AND Ma_Dt_No IN ({ph}) AND Ngay_Ct <= ?), 0) AS ps_no,
+                                ISNULL((SELECT SUM(Tien)
+                                        FROM {self.vp_db}.dbo.SoCai WITH (NOLOCK)
+                                        WHERE Ma_Dvcs = 'S1' AND Tk_Co LIKE ? AND Ma_Dt_Co IN ({ph}) AND Ngay_Ct <= ?), 0) AS ps_co
+                        """
+                        params = [
+                            tk_param, *members,
+                            tk_param, *members, today_str,
+                            tk_param, *members, today_str,
+                        ]
+                        c.execute(fast_sql, params)
+                        row = c.fetchone()
+                        if row:
+                            du_dau = float(row[0] or 0.0)
+                            raw_no = float(row[1] or 0.0)
+                            raw_co = float(row[2] or 0.0)
+                            du_cuoi = du_dau + raw_no - raw_co
+                            du_cuoi_check = du_cuoi
+                            ps_no = max(du_dau, 0.0) + raw_no
+                            ps_co = max(-du_dau, 0.0) + raw_co
+                            fast_done = True
+                except Exception as e:
+                    logger.warning(f"Fast group balance query fallback ({ma_nh_dt}): {e}")
+
+            if not fast_done:
+                sp_success = False
+                try:
+                    c.execute(sp_sql, [today_str, tk_prefix, ma_nh_dt])
+                    row = c.fetchone()
+                    if row:
+                        du_no = float(row[0] or 0.0)
+                        du_co = float(row[1] or 0.0)
+                        du_cuoi = du_no - du_co
+                        ps_no = du_no
+                        ps_co = du_co
+                        sp_success = True
+                except Exception as e:
+                    logger.warning(f"Error calling GL_Alert_ClosingAccount4CustomerGroup ({ma_nh_dt}): {e}")
+
+                if not sp_success:
+                    try:
+                        c.execute(debit_sql, [tk_param, ma_nh_dt, today_str])
+                        r = c.fetchone()
+                        if r:
+                            ps_no = float(r[0] or 0.0)
+                            ps_no_nt = float(r[1] or 0.0)
+
+                        c.execute(credit_sql, [tk_param, ma_nh_dt, today_str])
+                        r = c.fetchone()
+                        if r:
+                            ps_co = float(r[0] or 0.0)
+                            ps_co_nt = float(r[1] or 0.0)
+                        du_cuoi = ps_no - ps_co
+                    except Exception as e:
+                        logger.warning(f"Error querying SoCai for group balance ({ma_nh_dt}): {e}")
+                        du_cuoi = 0.0
+
+                if clean_stt:
+                    impact = self._query_voucher_group_impact(
+                        stt=clean_stt,
+                        ma_nh_dt=ma_nh_dt,
+                        tk=tk_prefix,
+                        today_str=today_str,
+                        cur=c,
+                    )
+                    du_cuoi_check = du_cuoi - impact
+                    if check_only:
+                        du_cuoi = du_cuoi_check
+                else:
+                    du_cuoi_check = du_cuoi
+
+            return du_cuoi, du_cuoi_check, ps_no, ps_co, ps_no_nt, ps_co_nt
+
+        if cur is not None:
+            return _run(cur)
+        with get_db_cursor(self.vp_db) as c:
+            return _run(c)
+
+    def _query_voucher_group_impact(
+        self,
+        stt: str,
+        ma_nh_dt: str,
+        tk: str,
+        today_str: str,
+        cur: Any,
+    ) -> float:
+        """
+        Return net debt contribution of voucher `stt` to customer group `ma_nh_dt` up to `today_str`
+        so edit-mode limit checks exclude the currently open voucher.
+        """
+        clean_stt = (stt or "").strip()
+        if not clean_stt or not ma_nh_dt:
+            return 0.0
+        tk_param = f"{tk}%"
+        impact_sql = f"""
+            SELECT
+                ISNULL(SUM(CASE WHEN s.Tk_No LIKE ? AND d_no.Ma_Nh_Dt = ? THEN s.Tien ELSE 0 END), 0) -
+                ISNULL(SUM(CASE WHEN s.Tk_Co LIKE ? AND d_co.Ma_Nh_Dt = ? THEN s.Tien ELSE 0 END), 0)
+            FROM {self.vp_db}.dbo.SoCai s WITH (NOLOCK)
+            LEFT JOIN {self.sys_db}.dbo.DmDt d_no WITH (NOLOCK) ON d_no.Ma_Dt = s.Ma_Dt_No
+            LEFT JOIN {self.sys_db}.dbo.DmDt d_co WITH (NOLOCK) ON d_co.Ma_Dt = s.Ma_Dt_Co
+            WHERE s.Stt = ? AND s.Ngay_Ct <= ?
+        """
+        try:
+            cur.execute(impact_sql, [tk_param, ma_nh_dt, tk_param, ma_nh_dt, clean_stt, today_str])
+            row = cur.fetchone()
+            return float(row[0] or 0.0) if row else 0.0
+        except Exception as e:
+            logger.warning(f"Error querying voucher group impact ({clean_stt}, {ma_nh_dt}): {e}")
+            return 0.0
+
     def get_customer_debt_summary(
         self,
         ma_dt: str,
@@ -135,6 +417,8 @@ class DebtRepository:
     ) -> CustomerDebtSummary:
         """
         Query customer realtime debt and credit limit according to Fix #1, #2, #3.
+        If the customer belongs to a group (`DmNhDt`) with `Gioi_HanN > 0`, the group
+        credit limit (`Gioi_HanN` / `Toi_HanN`) and group total balance take priority.
         `du_cuoi` always reflects the current balance up to today; when `stt` is passed
         (edit mode), `du_cuoi_kiem_tra` / `is_over_limit` / `is_near_limit` exclude `stt`.
         When `check_only=True` (pre-save limit check), runs only 1 SP call excluding `stt`.
@@ -150,14 +434,25 @@ class DebtRepository:
         today_str = datetime.date.today().strftime("%Y-%m-%d")
 
         limit_sql = f"""
-            SELECT {self.fn_uni}(Ten_Dt) AS Ten_Dt, ISNULL(Gioi_Han, 0) AS Gioi_Han, ISNULL(Toi_Han, 0) AS Toi_Han
-            FROM {self.sys_db}.dbo.DmDt WITH (NOLOCK)
-            WHERE Ma_Dt = ?
+            SELECT
+                {self.fn_uni}(d.Ten_Dt) AS Ten_Dt,
+                ISNULL(d.Gioi_Han, 0) AS Gioi_Han,
+                ISNULL(d.Toi_Han, 0) AS Toi_Han,
+                RTRIM(ISNULL(d.Ma_Nh_Dt, '')) AS Ma_Nh_Dt,
+                {self.fn_uni}(ISNULL(n.Ten_Nh_Dt, '')) AS Ten_Nh_Dt,
+                ISNULL(n.Gioi_HanN, 0) AS Gioi_HanN,
+                ISNULL(n.Toi_HanN, 0) AS Toi_HanN
+            FROM {self.sys_db}.dbo.DmDt d WITH (NOLOCK)
+            LEFT JOIN {self.sys_db}.dbo.DmNhDt n WITH (NOLOCK) ON n.Ma_Nh_Dt = d.Ma_Nh_Dt
+            WHERE d.Ma_Dt = ?
         """
 
         ten_dt = ""
         gioi_han = 0.0
         toi_han = 0.0
+        ma_nh_dt = ""
+        ten_nh_dt = ""
+        is_group_limit = False
         du_cuoi = 0.0
         ps_no = 0.0
         ps_co = 0.0
@@ -174,10 +469,28 @@ class DebtRepository:
                         ten_dt = (r[0] or "").strip()
                         gioi_han = float(r[1] or 0.0)
                         toi_han = float(r[2] or 0.0)
+                        if len(r) >= 7:
+                            ma_nh_dt = (r[3] or "").strip()
+                            ten_nh_dt = (r[4] or "").strip()
+                            gioi_han_n = float(r[5] or 0.0)
+                            toi_han_n = float(r[6] or 0.0)
+                            if ma_nh_dt and gioi_han_n > 0:
+                                is_group_limit = True
+                                gioi_han = gioi_han_n
+                                toi_han = toi_han_n
                 except Exception as e:
                     logger.warning(f"Error querying DmDt for debt limit: {e}")
 
-                if check_only and clean_stt:
+                if is_group_limit:
+                    du_cuoi, du_cuoi_check, ps_no, ps_co, ps_no_nt, ps_co_nt = self._query_group_balance(
+                        ma_nh_dt=ma_nh_dt,
+                        tk=tk,
+                        today_str=today_str,
+                        exclude_stt=clean_stt,
+                        check_only=check_only,
+                        cur=cur,
+                    )
+                elif check_only and clean_stt:
                     # Chỉ cần dư nợ loại trừ phiếu đang sửa để kiểm tra hạn mức khi lưu
                     du_cuoi_check, ps_no, ps_co, ps_no_nt, ps_co_nt, sp_ten_dt = (
                         self._query_customer_balance(
@@ -223,10 +536,11 @@ class DebtRepository:
         # Fix #3: Only warn near limit if Toi_Han <> 0
         is_near_limit = (toi_han > 0 and du_cuoi_check >= toi_han and not is_over_limit)
 
+        group_tag = f" nhóm {ma_nh_dt}" if is_group_limit and ma_nh_dt else ""
         if is_over_limit:
-            status_msg = f"Quá giới hạn nợ! ({du_cuoi_check:,.0f} >= {gioi_han:,.0f})"
+            status_msg = f"Quá giới hạn nợ{group_tag}! ({du_cuoi_check:,.0f} >= {gioi_han:,.0f})"
         elif is_near_limit:
-            status_msg = f"Đến hạn mức thanh toán! ({du_cuoi_check:,.0f} >= {toi_han:,.0f})"
+            status_msg = f"Đến hạn mức thanh toán{group_tag}! ({du_cuoi_check:,.0f} >= {toi_han:,.0f})"
         else:
             status_msg = "Trong hạn mức an toàn"
 
@@ -244,7 +558,10 @@ class DebtRepository:
             toi_han=toi_han,
             is_over_limit=is_over_limit,
             is_near_limit=is_near_limit,
-            status_message=status_msg
+            status_message=status_msg,
+            ma_nh_dt=ma_nh_dt,
+            ten_nh_dt=ten_nh_dt,
+            is_group_limit=is_group_limit,
         )
 
     def get_voucher_debt_detail(self, stt: str) -> DebtDetailResponse:
@@ -348,7 +665,7 @@ class DebtRepository:
         if not unique_stts:
             return items_by_stt
 
-        batch_size = 500
+        batch_size = 1000
         for i in range(0, len(unique_stts), batch_size):
             chunk = unique_stts[i : i + batch_size]
             placeholders = ",".join(["?"] * len(chunk))
@@ -465,9 +782,9 @@ class DebtRepository:
                 ), 0)
         """
 
-        # SARGable ledger: UNION ALL 2 nhánh Nợ/Có + giới hạn TOP (5000) để tránh OOM khi chọn khoảng nhiều năm
+        # SARGable ledger: UNION ALL 2 nhánh Nợ/Có, trả đủ toàn bộ dòng phát sinh trong kỳ
         ledger_sql = f"""
-            SELECT TOP (5000)
+            SELECT
                 RTRIM(Stt) AS Stt,
                 RTRIM(Ma_Ct) AS Ma_Ct,
                 Ngay_Ct,
@@ -534,7 +851,8 @@ class DebtRepository:
                 tong_ps_tang = 0.0
                 tong_ps_giam = 0.0
                 candidate_stts: List[str] = []
-                for row in cur.fetchall():
+                seen_candidate_stts: set[str] = set()
+                for row in cur.fetchall() or []:
                     ps_tang = float(row[5] or 0.0)
                     ps_giam = float(row[6] or 0.0)
                     if ps_tang == 0 and ps_giam == 0:
@@ -556,7 +874,13 @@ class DebtRepository:
                             luy_ke=running_balance,
                         )
                     )
-                    if include_items and stt_val:
+                    if (
+                        include_items
+                        and stt_val
+                        and stt_val not in seen_candidate_stts
+                        and _can_have_ctbh_items(ma_ct_val)
+                    ):
+                        seen_candidate_stts.add(stt_val)
                         candidate_stts.append(stt_val)
 
                 meta["tong_ps_tang"] = tong_ps_tang
@@ -622,14 +946,21 @@ class DebtRepository:
         attached_stts: set[str] = set()
         recon_entries: List[DebtReconciliationEntry] = []
         for entry in base_entries:
-            stt_val = (entry.stt or "").strip()
+            stt_val = entry.stt
             entry_items: List[DebtReconciliationItem] = []
             if stt_val and stt_val not in attached_stts:
                 entry_items = items_by_stt.get(stt_val, [])
                 attached_stts.add(stt_val)
             recon_entries.append(
                 DebtReconciliationEntry(
-                    **entry.model_dump(),
+                    stt=entry.stt,
+                    ma_ct=entry.ma_ct,
+                    ngay_ct=entry.ngay_ct,
+                    so_ct=entry.so_ct,
+                    dien_giai=entry.dien_giai,
+                    ps_tang=entry.ps_tang,
+                    ps_giam=entry.ps_giam,
+                    luy_ke=entry.luy_ke,
                     items=entry_items,
                 )
             )

@@ -445,6 +445,15 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
     };
   }, [activeStt, detailVersion, isOpen]);
 
+  const filteredSlips = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return slips;
+    return slips.filter((s) => {
+      const hay = `${s.so_ct || ""} ${s.ma_dt || ""} ${s.ten_dt || ""} ${s.dia_chi || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [slips, searchQuery]);
+
   const toggleSelect = useCallback((stt: string) => {
     setSelectedStts((prev) => {
       const next = new Set(prev);
@@ -528,12 +537,12 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
       if (dir === "up" || dir === "down") {
         e.preventDefault();
         e.stopPropagation();
-        if (slips.length === 0) return;
+        if (filteredSlips.length === 0) return;
         const nextIdx =
           dir === "down"
-            ? Math.min(rowIdx + 1, slips.length - 1)
+            ? Math.min(rowIdx + 1, filteredSlips.length - 1)
             : Math.max(rowIdx - 1, 0);
-        const nextStt = slips[nextIdx]?.stt;
+        const nextStt = filteredSlips[nextIdx]?.stt;
         if (!nextStt) return;
         setActiveStt(nextStt);
         focusMasterCell(nextStt, colIdx);
@@ -568,7 +577,7 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
           rowInputs[targetIdx].select();
         } else {
           const nextRowIdx = rowIdx + (forward ? 1 : -1);
-          const nextStt = slips[nextRowIdx]?.stt;
+          const nextStt = filteredSlips[nextRowIdx]?.stt;
           if (nextStt) {
             e.preventDefault();
             e.stopPropagation();
@@ -578,7 +587,7 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
         }
       }
     },
-    [slips, focusMasterCell],
+    [filteredSlips, focusMasterCell],
   );
 
   // Điều hướng bàn phím trên Grid 2 (Chi tiết vật tư)
@@ -729,15 +738,15 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
         if (typing || ctrl || e.altKey || e.shiftKey) return;
         if (detailSectionRef.current?.contains(activeEl)) return;
         e.preventDefault();
-        if (slips.length === 0) return;
-        const idx = slips.findIndex((s) => s.stt === activeStt);
+        if (filteredSlips.length === 0) return;
+        const idx = filteredSlips.findIndex((s) => s.stt === activeStt);
         const nextIdx =
           idx === -1
             ? 0
             : e.key === "ArrowDown"
-              ? Math.min(idx + 1, slips.length - 1)
+              ? Math.min(idx + 1, filteredSlips.length - 1)
               : Math.max(idx - 1, 0);
-        const nextStt = slips[nextIdx]?.stt;
+        const nextStt = filteredSlips[nextIdx]?.stt;
         if (!nextStt) return;
         setActiveStt(nextStt);
         focusMasterCell(nextStt);
@@ -754,21 +763,35 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
         deselectAll();
       } else if (ctrl && e.key === "Home") {
         e.preventDefault();
-        if (slips.length > 0) {
-          setActiveStt(slips[0].stt);
-          focusMasterCell(slips[0].stt);
+        if (filteredSlips.length > 0) {
+          setActiveStt(filteredSlips[0].stt);
+          focusMasterCell(filteredSlips[0].stt);
         }
       } else if (ctrl && e.key === "End") {
         e.preventDefault();
-        if (slips.length > 0) {
-          const lastStt = slips[slips.length - 1].stt;
+        if (filteredSlips.length > 0) {
+          const lastStt = filteredSlips[filteredSlips.length - 1].stt;
           setActiveStt(lastStt);
           focusMasterCell(lastStt);
         }
       } else if (e.key === " ") {
         if (typing || inCheckbox || inButton) return;
         e.preventDefault();
-        if (activeStt) toggleSelect(activeStt);
+        if (!activeStt) return;
+        const wasSelected = selectedStts.has(activeStt);
+        toggleSelect(activeStt);
+        if (!wasSelected) {
+          const curIdx = filteredSlips.findIndex((s) => s.stt === activeStt);
+          if (curIdx !== -1) {
+            const nextUnselected = filteredSlips.find(
+              (s, idx) => idx > curIdx && !selectedStts.has(s.stt),
+            );
+            if (nextUnselected) {
+              setActiveStt(nextUnselected.stt);
+              focusMasterCell(nextUnselected.stt);
+            }
+          }
+        }
       } else if (e.key === "Enter") {
         if (typing || inButton) return;
         e.preventDefault();
@@ -786,6 +809,7 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
     isOpen,
     isSuspended,
     slips,
+    filteredSlips,
     activeStt,
     activeItems,
     selectedStts,
@@ -799,15 +823,6 @@ export const PickupDialog: React.FC<PickupDialogProps> = ({
     onEditWarehouseSlip,
     onDeleteWarehouseSlip,
   ]);
-
-  const filteredSlips = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return slips;
-    return slips.filter((s) => {
-      const hay = `${s.so_ct || ""} ${s.ma_dt || ""} ${s.ten_dt || ""} ${s.dia_chi || ""}`.toLowerCase();
-      return hay.includes(q);
-    });
-  }, [slips, searchQuery]);
 
   const activeSlipTotalSheets = useMemo(
     () => activeItems.reduce((sum, it) => sum + (Number(it.so_tam) || 0), 0),

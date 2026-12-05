@@ -3,6 +3,7 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
+  Layers,
   Minimize2,
   Printer,
   RefreshCw,
@@ -16,6 +17,7 @@ import {
 import { VoucherFullDetail } from "../types/voucher";
 import { VoucherForm } from "./VoucherForm";
 import { canModalHandleEscape, isTopModal, useModalLock } from "../lib/modalLock";
+import { cachedFetch, invalidate, isFresh, peek } from "../lib/apiCache";
 import { Button } from "./ui/Button";
 import { AutocompleteOption } from "./ui/Autocomplete";
 import {
@@ -34,7 +36,8 @@ import {
 } from "./debt/debtUtils";
 import { DebtFilterToolbar } from "./debt/DebtFilterToolbar";
 import { DebtReconciliationTable } from "./debt/DebtReconciliationTable";
-import { useDebtGridNavigation } from "./debt/useDebtGridNavigation";
+
+const DEBT_RECON_CACHE_TTL_MS = 15_000;
 
 interface DebtReconciliationPanelProps {
   isOpen: boolean;
@@ -55,6 +58,8 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
   const tableRef = useRef<HTMLTableElement | null>(null);
   const maDtInputRef = useRef<HTMLInputElement | null>(null);
   const maDtLatestRef = useRef<string>("");
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const fetchSeqRef = useRef<number>(0);
 
   const [fromDate, setFromDate] = useState<string>(
     () => getInitialDateBounds().start,
@@ -78,6 +83,7 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
   });
   const [viewVoucher, setViewVoucher] = useState<VoucherFullDetail | null>(null);
   const [loadingVoucher, setLoadingVoucher] = useState<boolean>(false);
+  const [showItems, setShowItems] = useState<boolean>(true);
 
   useEffect(() => {
     try {
@@ -107,10 +113,18 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
   );
 
   const fetchReconciliation = useCallback(
-    async (targetMaDt?: string, bd?: string, kt?: string) => {
+    async (
+      targetMaDt?: string,
+      bd?: string,
+      kt?: string,
+      force: boolean = false,
+    ) => {
       const code = (targetMaDt ?? maDtLatestRef.current).trim().toUpperCase();
       const start = (bd ?? fromDate).trim();
       const end = (kt ?? toDate).trim();
+
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
 
       if (!code) {
         setTenDt("");
@@ -118,31 +132,66 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
         setData(null);
         setSelectedRowKey(null);
         setErrorMsg(null);
+        setLoading(false);
         return;
       }
 
-      setLoading(true);
+      const params = new URLSearchParams({
+        ma_dt: code,
+        ngay_bd: start,
+        ngay_kt: end,
+        tk: "131",
+      });
+      const queryStr = params.toString();
+      const cacheKey = `debt-recon:${queryStr}`;
+      const cached = !force
+        ? peek<{ success?: boolean; data?: DebtReconciliationData }>(cacheKey)
+        : undefined;
+
+      if (cached?.success && cached.data) {
+        setData(cached.data);
+        setErrorMsg(null);
+        if (cached.data.ten_dt) setTenDt(cached.data.ten_dt);
+        if (typeof cached.data.gioi_han === "number") {
+          setGioiHan(cached.data.gioi_han);
+        }
+        if (isFresh(cacheKey, DEBT_RECON_CACHE_TTL_MS)) {
+          setLoading(false);
+          return;
+        }
+      }
+
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
+      const reqSeq = ++fetchSeqRef.current;
+
+      setLoading(!(cached?.success && cached.data));
       setErrorMsg(null);
       setSelectedRowKey(null);
       try {
-        const params = new URLSearchParams({
-          ma_dt: code,
-          ngay_bd: start,
-          ngay_kt: end,
-          tk: "131",
+        const json = await cachedFetch<{
+          success?: boolean;
+          data?: DebtReconciliationData;
+          detail?: string | { message?: string };
+          message?: string;
+        }>(cacheKey, `/api/debt/reconciliation?${queryStr}`, {
+          force,
+          ttl: DEBT_RECON_CACHE_TTL_MS,
+          signal: controller.signal,
         });
-        const res = await fetch(
-          `/api/debt/reconciliation?${params.toString()}`,
-        );
-        const json = await res.json().catch(() => null);
-        if (res.ok && json?.success && json?.data) {
-          const nextData = json.data as DebtReconciliationData;
+        if (fetchSeqRef.current !== reqSeq || controller.signal.aborted) return;
+
+        if (json?.success && json?.data) {
+          const nextData = json.data;
           setData(nextData);
           let nextName = nextData.ten_dt || "";
           let nextLimit =
             typeof nextData.gioi_han === "number" ? nextData.gioi_han : null;
           if (!nextName || nextLimit === null) {
             await initCustomerIndex();
+            if (fetchSeqRef.current !== reqSeq || controller.signal.aborted) {
+              return;
+            }
             const hit = getCustomer(code);
             if (!nextName) nextName = hit?.ten_dt || "";
             if (nextLimit === null) {
@@ -151,10 +200,6 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
           }
           setTenDt(nextName);
           setGioiHan(nextLimit);
-        } else if (res.status === 404) {
-          setErrorMsg(
-            "Backend chưa nạp API /api/debt/reconciliation (404). Vui lòng khởi động lại Webapp / Tray App để cập nhật server.",
-          );
         } else {
           const detailMsg =
             typeof json?.detail === "string"
@@ -163,17 +208,41 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
           setErrorMsg(
             detailMsg ||
               json?.message ||
-              `Không thể tải đối chiếu công nợ chi tiết (HTTP ${res.status}).`,
+              "Không thể tải đối chiếu công nợ chi tiết.",
           );
         }
       } catch (err: any) {
-        setErrorMsg(err?.message || "Lỗi kết nối máy chủ.");
+        if (err?.name === "AbortError" || fetchSeqRef.current !== reqSeq) return;
+        if (err?.status === 404) {
+          setErrorMsg(
+            "Backend chưa nạp API /api/debt/reconciliation (404). Vui lòng khởi động lại Webapp / Tray App để cập nhật server.",
+          );
+        } else if (typeof err?.status === "number") {
+          setErrorMsg(
+            `Không thể tải đối chiếu công nợ chi tiết (HTTP ${err.status}).`,
+          );
+        } else {
+          setErrorMsg(err?.message || "Lỗi kết nối máy chủ.");
+        }
       } finally {
-        setLoading(false);
+        if (fetchSeqRef.current === reqSeq) {
+          setLoading(false);
+        }
       }
     },
     [fromDate, toDate],
   );
+
+  useEffect(() => {
+    if (!isOpen) {
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
+    }
+    return () => {
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
+    };
+  }, [isOpen]);
 
   const applyLocalCustomerMeta = useCallback(
     (code: string, hintName?: string) => {
@@ -374,7 +443,7 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
       if (e.key === "F5") {
         e.preventDefault();
         e.stopPropagation();
-        void fetchReconciliation();
+        void fetchReconciliation(undefined, undefined, undefined, true);
         return;
       }
       if (e.key === "F4") {
@@ -396,17 +465,6 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
     selectedEntry,
     viewVoucher,
   ]);
-
-  const { handleCellCopy, handleCellKeyDown } =
-    useDebtGridNavigation<DebtReconciliationEntry>({
-      tableRef,
-      gridScrollRef,
-      gridHeadRef,
-      onSelectRowKey: setSelectedRowKey,
-      onOpenEntry: (entry) => {
-        void handleOpenEntryVoucher(entry);
-      },
-    });
 
   if (!isOpen) return null;
 
@@ -488,6 +546,25 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
               <Button
                 variant="outline"
                 size="sm"
+                className={`h-7 px-2.5 ${
+                  showItems
+                    ? "border-primary-300 bg-primary-50 text-primary-800"
+                    : "text-neutral-600"
+                }`}
+                onClick={() => setShowItems((prev) => !prev)}
+                type="button"
+                title={
+                  showItems
+                    ? "Thu gọn để chỉ xem tổng hợp chứng từ"
+                    : "Hiển thị đầy đủ chi tiết hàng hóa trong đơn"
+                }
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>{showItems ? "Thu gọn hàng" : "Hiện hàng"}</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
                 className="h-7 px-2.5 border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
                 onClick={handleExportExcel}
                 type="button"
@@ -511,7 +588,9 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
                 variant="outline"
                 size="sm"
                 className="h-7 w-7 p-0"
-                onClick={() => void fetchReconciliation()}
+                onClick={() =>
+                  void fetchReconciliation(undefined, undefined, undefined, true)
+                }
                 disabled={loading}
                 type="button"
                 title="Làm mới dữ liệu (F5)"
@@ -532,14 +611,13 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
           entries={entries}
           loading={loading}
           inputMaDt={inputMaDt}
+          showItems={showItems}
           selectedRowKey={selectedRowKey}
           gridScrollRef={gridScrollRef}
           gridHeadRef={gridHeadRef}
           tableRef={tableRef}
           onSelectRowKey={setSelectedRowKey}
           onOpenEntryVoucher={(entry) => void handleOpenEntryVoucher(entry)}
-          onCellKeyDown={handleCellKeyDown}
-          onCellCopy={handleCellCopy}
         />
 
         {/* ===== Footer ===== */}
@@ -681,7 +759,9 @@ export const DebtReconciliationPanel: React.FC<DebtReconciliationPanelProps> = (
                 onBack={() => setViewVoucher(null)}
                 onSaveSuccess={(savedStt, savedVoucher) => {
                   setViewVoucher(null);
-                  void fetchReconciliation();
+                  invalidate("debt-recon:");
+                  invalidate("debt-ledger:");
+                  void fetchReconciliation(undefined, undefined, undefined, true);
                   onVoucherSaved?.(savedStt, savedVoucher);
                 }}
               />

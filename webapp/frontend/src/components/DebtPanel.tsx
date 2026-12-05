@@ -3,6 +3,7 @@ import { DebtLedgerData, DebtLedgerEntry } from "../types/debt";
 import { VoucherFullDetail } from "../types/voucher";
 import { VoucherForm } from "./VoucherForm";
 import { canModalHandleEscape, isTopModal, useModalLock } from "../lib/modalLock";
+import { cachedFetch, invalidate, isFresh, peek } from "../lib/apiCache";
 import { Button } from "./ui/Button";
 import { AutocompleteOption } from "./ui/Autocomplete";
 import {
@@ -28,7 +29,8 @@ import {
 } from "./debt/debtUtils";
 import { DebtFilterToolbar } from "./debt/DebtFilterToolbar";
 import { DebtLedgerTable } from "./debt/DebtLedgerTable";
-import { useDebtGridNavigation } from "./debt/useDebtGridNavigation";
+
+const DEBT_LEDGER_CACHE_TTL_MS = 15_000;
 
 interface DebtPanelProps {
   isOpen: boolean;
@@ -49,6 +51,8 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
   const tableRef = useRef<HTMLTableElement | null>(null);
   const maDtInputRef = useRef<HTMLInputElement | null>(null);
   const maDtLatestRef = useRef<string>("");
+  const fetchAbortRef = useRef<AbortController | null>(null);
+  const fetchSeqRef = useRef<number>(0);
 
   const [fromDate, setFromDate] = useState<string>(
     () => getInitialDateBounds().start,
@@ -101,10 +105,18 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
   );
 
   const fetchLedger = useCallback(
-    async (targetMaDt?: string, bd?: string, kt?: string) => {
+    async (
+      targetMaDt?: string,
+      bd?: string,
+      kt?: string,
+      force: boolean = false,
+    ) => {
       const code = (targetMaDt ?? maDtLatestRef.current).trim().toUpperCase();
       const start = (bd ?? fromDate).trim();
       const end = (kt ?? toDate).trim();
+
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
 
       if (!code) {
         setTenDt("");
@@ -112,29 +124,66 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
         setLedger(null);
         setSelectedRowKey(null);
         setErrorMsg(null);
+        setLoading(false);
         return;
       }
 
-      setLoading(true);
+      const params = new URLSearchParams({
+        ma_dt: code,
+        ngay_bd: start,
+        ngay_kt: end,
+        tk: "131",
+      });
+      const queryStr = params.toString();
+      const cacheKey = `debt-ledger:${queryStr}`;
+      const cached = !force
+        ? peek<{ success?: boolean; data?: DebtLedgerData }>(cacheKey)
+        : undefined;
+
+      if (cached?.success && cached.data) {
+        setLedger(cached.data);
+        setErrorMsg(null);
+        if (cached.data.ten_dt) setTenDt(cached.data.ten_dt);
+        if (typeof cached.data.gioi_han === "number") {
+          setGioiHan(cached.data.gioi_han);
+        }
+        if (isFresh(cacheKey, DEBT_LEDGER_CACHE_TTL_MS)) {
+          setLoading(false);
+          return;
+        }
+      }
+
+      const controller = new AbortController();
+      fetchAbortRef.current = controller;
+      const reqSeq = ++fetchSeqRef.current;
+
+      setLoading(!(cached?.success && cached.data));
       setErrorMsg(null);
       setSelectedRowKey(null);
       try {
-        const params = new URLSearchParams({
-          ma_dt: code,
-          ngay_bd: start,
-          ngay_kt: end,
-          tk: "131",
+        const json = await cachedFetch<{
+          success?: boolean;
+          data?: DebtLedgerData;
+          detail?: string | { message?: string };
+          message?: string;
+        }>(cacheKey, `/api/debt/ledger?${queryStr}`, {
+          force,
+          ttl: DEBT_LEDGER_CACHE_TTL_MS,
+          signal: controller.signal,
         });
-        const res = await fetch(`/api/debt/ledger?${params.toString()}`);
-        const json = await res.json();
-        if (res.ok && json.success && json.data) {
-          const data = json.data as DebtLedgerData;
+        if (fetchSeqRef.current !== reqSeq || controller.signal.aborted) return;
+
+        if (json?.success && json.data) {
+          const data = json.data;
           setLedger(data);
           let nextName = data.ten_dt || "";
           let nextLimit =
             typeof data.gioi_han === "number" ? data.gioi_han : null;
           if (!nextName || nextLimit === null) {
             await initCustomerIndex();
+            if (fetchSeqRef.current !== reqSeq || controller.signal.aborted) {
+              return;
+            }
             const hit = getCustomer(code);
             if (!nextName) nextName = hit?.ten_dt || "";
             if (nextLimit === null) {
@@ -144,20 +193,36 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
           setTenDt(nextName);
           setGioiHan(nextLimit);
         } else {
+          const detailMsg =
+            typeof json?.detail === "string"
+              ? json.detail
+              : json?.detail?.message;
           setErrorMsg(
-            json?.detail?.message ||
-              json?.message ||
-              "Không thể tải sổ chi tiết công nợ.",
+            detailMsg || json?.message || "Không thể tải sổ chi tiết công nợ.",
           );
         }
       } catch (err: any) {
+        if (err?.name === "AbortError" || fetchSeqRef.current !== reqSeq) return;
         setErrorMsg(err?.message || "Lỗi kết nối máy chủ.");
       } finally {
-        setLoading(false);
+        if (fetchSeqRef.current === reqSeq) {
+          setLoading(false);
+        }
       }
     },
     [fromDate, toDate],
   );
+
+  useEffect(() => {
+    if (!isOpen) {
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
+    }
+    return () => {
+      fetchAbortRef.current?.abort();
+      fetchAbortRef.current = null;
+    };
+  }, [isOpen]);
 
   const applyLocalCustomerMeta = useCallback(
     (code: string, hintName?: string) => {
@@ -321,7 +386,7 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
       if (e.key === "F5") {
         e.preventDefault();
         e.stopPropagation();
-        void fetchLedger();
+        void fetchLedger(undefined, undefined, undefined, true);
         return;
       }
       if (e.key === "F4") {
@@ -342,17 +407,6 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
     selectedEntry,
     viewVoucher,
   ]);
-
-  const { handleCellCopy, handleCellKeyDown } =
-    useDebtGridNavigation<DebtLedgerEntry>({
-      tableRef,
-      gridScrollRef,
-      gridHeadRef,
-      onSelectRowKey: setSelectedRowKey,
-      onOpenEntry: (entry) => {
-        void handleOpenEntryVoucher(entry);
-      },
-    });
 
   if (!isOpen) return null;
 
@@ -391,7 +445,9 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
 
           <div className="flex items-center gap-1 shrink-0">
             <button
-              onClick={() => void fetchLedger()}
+              onClick={() =>
+                void fetchLedger(undefined, undefined, undefined, true)
+              }
               disabled={loading}
               className="p-1 text-neutral-300 hover:text-white hover:bg-white/10 rounded transition-colors w-9 h-9 md:w-6 md:h-6 flex items-center justify-center cursor-pointer disabled:opacity-50"
               title="Làm mới [F5]"
@@ -455,8 +511,6 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
           tableRef={tableRef}
           onSelectRowKey={setSelectedRowKey}
           onOpenEntryVoucher={(entry) => void handleOpenEntryVoucher(entry)}
-          onCellKeyDown={handleCellKeyDown}
-          onCellCopy={handleCellCopy}
         />
 
         {/* ===== Compact Modal Footer matching PickupDialog/FilterDialog ===== */}
@@ -574,7 +628,9 @@ export const DebtPanel: React.FC<DebtPanelProps> = ({
                 onBack={() => setViewVoucher(null)}
                 onSaveSuccess={(savedStt, savedVoucher) => {
                   setViewVoucher(null);
-                  void fetchLedger();
+                  invalidate("debt-ledger:");
+                  invalidate("debt-recon:");
+                  void fetchLedger(undefined, undefined, undefined, true);
                   onVoucherSaved?.(savedStt, savedVoucher);
                 }}
               />

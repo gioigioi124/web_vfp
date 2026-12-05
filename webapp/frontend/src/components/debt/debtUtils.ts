@@ -9,6 +9,42 @@ export const SESSION_FROM_KEY = "debtPanel.fromDate";
 export const SESSION_TO_KEY = "debtPanel.toDate";
 export const SESSION_MAX_KEY = "debtPanel.isMaximized";
 
+/**
+ * Class dùng chung cho 3 dòng tổng hợp (Dư đầu kỳ / Phát sinh trong kỳ / Dư cuối kỳ)
+ * để đồng bộ giao diện bảng Excel Grid giữa DebtPanel và DebtReconciliationPanel.
+ */
+export const DEBT_SUMMARY_ROW_CLASSES = {
+  opening:
+    "[&>td.xl-cell]:!bg-sky-50 [&>td.xl-rowhead]:!bg-sky-100 [&>td.xl-rowhead]:!text-sky-900 [&>td.xl-rowhead]:!font-bold [&>td]:!border-b [&>td]:!border-sky-200",
+  period:
+    "[&>td.xl-cell]:!bg-amber-50 [&>td.xl-rowhead]:!bg-amber-100 [&>td.xl-rowhead]:!text-amber-900 [&>td.xl-rowhead]:!font-bold",
+  closing:
+    "[&>td.xl-cell]:!bg-blue-100 [&>td.xl-rowhead]:!bg-blue-200 [&>td.xl-rowhead]:!text-primary-950 [&>td.xl-rowhead]:!font-bold [&>td]:!border-t [&>td]:!border-blue-300",
+} as const;
+
+export const DEBT_SUMMARY_CARD_CLASSES = {
+  opening: {
+    box: "rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5",
+    label: "text-[10px] font-bold uppercase text-sky-800",
+    value: "font-mono font-bold text-primary-950",
+  },
+  closing: {
+    box: "rounded-lg border border-blue-300 bg-blue-100 px-2.5 py-1.5",
+    label: "text-[10px] font-bold uppercase text-primary-900",
+    value: "font-mono font-bold text-primary-950",
+  },
+  periodDebit: {
+    box: "rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1",
+    label: "text-[10px] font-bold uppercase text-amber-800",
+    value: "font-mono font-bold text-amber-950",
+  },
+  periodCredit: {
+    box: "rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1",
+    label: "text-[10px] font-bold uppercase text-emerald-700",
+    value: "font-mono font-bold text-emerald-800",
+  },
+} as const;
+
 export function getCurrentMonthBounds(): { start: string; end: string } {
   const now = new Date();
   const y = now.getFullYear();
@@ -118,21 +154,25 @@ export function exportDebtLedgerCsv(params: {
       ledger && ledger.du_dau_giam > 0 ? Math.round(ledger.du_dau_giam) : "",
       ledger ? Math.round(ledger.du_dau) : "",
     ],
-    ...entries.map((en) => {
-      running =
-        en.luy_ke !== undefined
-          ? en.luy_ke
-          : running + (Number(en.ps_tang) || 0) - (Number(en.ps_giam) || 0);
-      return [
-        en.ma_ct || "",
-        formatDate(en.ngay_ct),
-        en.so_ct || "",
-        en.dien_giai || "",
-        en.ps_tang !== 0 ? Math.round(en.ps_tang) : "",
-        en.ps_giam !== 0 ? Math.round(en.ps_giam) : "",
-        Math.round(running),
-      ];
-    }),
+  ];
+
+  for (const en of entries) {
+    running =
+      en.luy_ke !== undefined
+        ? en.luy_ke
+        : running + (Number(en.ps_tang) || 0) - (Number(en.ps_giam) || 0);
+    csvRows.push([
+      en.ma_ct || "",
+      formatDate(en.ngay_ct),
+      en.so_ct || "",
+      en.dien_giai || "",
+      en.ps_tang !== 0 ? Math.round(en.ps_tang) : "",
+      en.ps_giam !== 0 ? Math.round(en.ps_giam) : "",
+      Math.round(running),
+    ]);
+  }
+
+  csvRows.push(
     [
       "",
       "",
@@ -151,7 +191,7 @@ export function exportDebtLedgerCsv(params: {
       Math.round(ledger?.du_cuoi_giam || 0),
       Math.round(ledger?.du_cuoi || 0),
     ],
-  ];
+  );
 
   downloadCsvRows(`SoChiTietCongNo_${code}_${fromDate}_${toDate}.csv`, csvRows);
 }
@@ -167,36 +207,6 @@ export function exportDebtReconciliationCsv(params: {
   const code = (data?.ma_dt || fallbackCode || "ALL").trim();
   const customerName = tenDt || data?.ten_dt || "";
   const entries = data?.entries || [];
-
-  const detailRows: (string | number)[][] = [];
-  for (const en of entries) {
-    detailRows.push([
-      en.ma_ct || "",
-      formatDate(en.ngay_ct),
-      en.so_ct || "",
-      en.dien_giai || "",
-      "",
-      "",
-      "",
-      en.ps_tang !== 0 ? Math.round(en.ps_tang) : "",
-      en.ps_giam !== 0 ? Math.round(en.ps_giam) : "",
-    ]);
-    for (const item of en.items || []) {
-      const ckTag =
-        item.chiet_khau > 0 ? ` (CK ${Math.round(item.chiet_khau)}%)` : "";
-      detailRows.push([
-        "",
-        "",
-        "",
-        `  ${item.ten_vt || item.ma_vt}${ckTag}`,
-        Number(item.so_luong || 0),
-        Math.round(item.don_gia || 0),
-        Math.round(item.thanh_tien || 0),
-        "",
-        "",
-      ]);
-    }
-  }
 
   const csvRows: (string | number)[][] = [
     [`ĐỐI CHIẾU CÔNG NỢ CHI TIẾT (TK ${data?.tk || "131"})`],
@@ -228,7 +238,38 @@ export function exportDebtReconciliationCsv(params: {
       data && data.du_dau_tang > 0 ? Math.round(data.du_dau_tang) : "",
       data && data.du_dau_giam > 0 ? Math.round(data.du_dau_giam) : "",
     ],
-    ...detailRows,
+  ];
+
+  for (const en of entries) {
+    csvRows.push([
+      en.ma_ct || "",
+      formatDate(en.ngay_ct),
+      en.so_ct || "",
+      en.dien_giai || "",
+      "",
+      "",
+      "",
+      en.ps_tang !== 0 ? Math.round(en.ps_tang) : "",
+      en.ps_giam !== 0 ? Math.round(en.ps_giam) : "",
+    ]);
+    for (const item of en.items || []) {
+      const ckTag =
+        item.chiet_khau > 0 ? ` (CK ${Math.round(item.chiet_khau)}%)` : "";
+      csvRows.push([
+        "",
+        "",
+        "",
+        `  ${item.ten_vt || item.ma_vt}${ckTag}`,
+        Number(item.so_luong || 0),
+        Math.round(item.don_gia || 0),
+        Math.round(item.thanh_tien || 0),
+        "",
+        "",
+      ]);
+    }
+  }
+
+  csvRows.push(
     [
       "",
       "",
@@ -251,7 +292,7 @@ export function exportDebtReconciliationCsv(params: {
       Math.round(data?.du_cuoi_tang || 0),
       Math.round(data?.du_cuoi_giam || 0),
     ],
-  ];
+  );
 
   downloadCsvRows(`DoiChieuCongNoChiTiet_${code}_${fromDate}_${toDate}.csv`, csvRows);
 }

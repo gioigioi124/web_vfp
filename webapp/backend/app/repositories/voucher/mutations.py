@@ -499,6 +499,17 @@ class VoucherMutationMixin:
             if debt_summary.is_over_limit:
                 raw_check = getattr(debt_summary, "du_cuoi_kiem_tra", None)
                 check_debt = raw_check if isinstance(raw_check, (int, float)) else debt_summary.du_cuoi
+                is_group_limit = getattr(debt_summary, "is_group_limit", False) is True
+                raw_ma_nh = getattr(debt_summary, "ma_nh_dt", "")
+                raw_ten_nh = getattr(debt_summary, "ten_nh_dt", "")
+                ma_nh_dt = raw_ma_nh.strip() if isinstance(raw_ma_nh, str) else ""
+                ten_nh_dt = raw_ten_nh.strip() if isinstance(raw_ten_nh, str) else ""
+                if is_group_limit and ma_nh_dt:
+                    group_desc = f"{ma_nh_dt} - {ten_nh_dt}" if ten_nh_dt else ma_nh_dt
+                    raise ValueError(
+                        f"Khách hàng {data.ma_dt} (thuộc nhóm {group_desc}) vượt quá hạn mức nợ nhóm cho phép! "
+                        f"(Tổng dư nợ nhóm: {check_debt:,.0f} >= Giới hạn nhóm: {debt_summary.gioi_han:,.0f})"
+                    )
                 raise ValueError(
                     f"Khách hàng {data.ma_dt} vượt quá hạn mức nợ cho phép! "
                     f"(Dư nợ: {check_debt:,.0f} >= Giới hạn: {debt_summary.gioi_han:,.0f})"

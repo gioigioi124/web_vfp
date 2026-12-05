@@ -984,3 +984,175 @@ def test_edit_mode_preserves_original_creator(sample_voucher_request):
     assert post_calls and post_calls[0][1] == "KTNH"
 
 
+def test_group_debt_limit_priority_over_individual():
+    """
+    Khi khách thuộc nhóm có Gioi_HanN > 0, phải ưu tiên giới hạn nhóm & tổng dư nợ nhóm
+    qua đường nhanh CdK + SoCai theo danh sách thành viên (không gọi SP chậm 1.7s).
+    """
+    from contextlib import contextmanager
+    from app.repositories.debt_repo import debt_repository
+
+    executed = []
+    mock_cur = MagicMock()
+
+    def cur_execute(query, params=None):
+        executed.append((" ".join(query.split()), params))
+
+    mock_cur.execute.side_effect = cur_execute
+    mock_cur.fetchall.return_value = [("KD010",), ("KD046",)]
+    # #1 DmDt LEFT JOIN DmNhDt: Gioi_Han=100M, Ma_Nh_Dt=PHUC, Gioi_HanN=300M, Toi_HanN=250M
+    # #2 Fast CdK + SoCai query: du_dau=97,653,739, ps_no=321,223,255, ps_co=0 -> 418,876,994
+    mock_cur.fetchone.side_effect = [
+        ("Hoàng Quang Phức", 100000000.0, 0.0, "PHUC", "Khách hàng Phức Đà Nẵng", 300000000.0, 250000000.0),
+        (97653739.0, 321223255.0, 0.0),
+    ]
+
+    @contextmanager
+    def fake_cur(db_name=None):
+        yield mock_cur
+
+    with patch("app.repositories.debt_repo.get_db_cursor", side_effect=fake_cur):
+        summary = debt_repository.get_customer_debt_summary("KD010")
+
+    assert summary.is_group_limit is True
+    assert summary.ma_nh_dt == "PHUC"
+    assert summary.ten_nh_dt == "Khách hàng Phức Đà Nẵng"
+    assert summary.gioi_han == 300000000.0
+    assert summary.toi_han == 250000000.0
+    assert summary.du_cuoi == 418876994.0
+    assert summary.du_cuoi_kiem_tra == 418876994.0
+    assert summary.is_over_limit is True
+    assert summary.is_near_limit is False
+    assert "PHUC" in summary.status_message
+    assert any("CdK" in q and "SoCai" in q for q, _ in executed)
+    assert not any("GL_Alert_ClosingAccount4CustomerGroup" in q for q, _ in executed)
+    assert not any("GL_Alert_ClosingAccount4Customer " in q for q, _ in executed)
+
+
+def test_group_debt_edit_mode_excludes_current_voucher():
+    """
+    Chế độ sửa ('S'): tổng dư nợ nhóm hiển thị giữ nguyên (320M), nhưng du_cuoi_kiem_tra
+    phải trừ đi phần công nợ của chính phiếu đang mở (50M -> 270M < 300M, chạm ngưỡng 250M),
+    và check_only=True lọc trực tiếp `Stt <> ?` trong 1 query.
+    """
+    from contextlib import contextmanager
+    from app.repositories.debt_repo import debt_repository
+
+    mock_cur = MagicMock()
+    mock_cur.fetchall.return_value = [("KD010",), ("KD046",)]
+    mock_cur.fetchone.side_effect = [
+        ("Hoàng Quang Phức", 0.0, 0.0, "PHUC", "Khách hàng Phức Đà Nẵng", 300000000.0, 250000000.0),
+        (100000000.0, 220000000.0, 0.0, 50000000.0, 0.0),
+    ]
+
+    @contextmanager
+    def fake_cur(db_name=None):
+        yield mock_cur
+
+    with patch("app.repositories.debt_repo.get_db_cursor", side_effect=fake_cur):
+        summary = debt_repository.get_customer_debt_summary("KD010", stt="S1000000000014763690")
+
+    assert summary.is_group_limit is True
+    assert summary.du_cuoi == 320000000.0
+    assert summary.du_cuoi_kiem_tra == 270000000.0
+    assert summary.is_over_limit is False
+    assert summary.is_near_limit is True
+
+    executed_check = []
+    mock_cur2 = MagicMock()
+    mock_cur2.execute.side_effect = lambda q, p=None: executed_check.append((" ".join(q.split()), p))
+    mock_cur2.fetchall.return_value = [("KD010",), ("KD046",)]
+    mock_cur2.fetchone.side_effect = [
+        ("Hoàng Quang Phức", 0.0, 0.0, "PHUC", "Khách hàng Phức Đà Nẵng", 300000000.0, 250000000.0),
+        (100000000.0, 170000000.0, 0.0),
+    ]
+
+    @contextmanager
+    def fake_cur2(db_name=None):
+        yield mock_cur2
+
+    with patch("app.repositories.debt_repo.get_db_cursor", side_effect=fake_cur2):
+        summary2 = debt_repository.get_customer_debt_summary("KD010", stt="S1000000000014763690", check_only=True)
+
+    assert summary2.du_cuoi_kiem_tra == 270000000.0
+    assert any("Stt <> ?" in q for q, _ in executed_check)
+
+
+def test_group_debt_large_group_falls_back_to_sp():
+    """Nhóm có > 350 mã thành viên phải fallback về SP GL_Alert_ClosingAccount4CustomerGroup."""
+    from contextlib import contextmanager
+    from app.repositories.debt_repo import debt_repository
+
+    executed = []
+    mock_cur = MagicMock()
+    mock_cur.execute.side_effect = lambda q, p=None: executed.append((" ".join(q.split()), p))
+    mock_cur.fetchall.return_value = [(f"KH{i:04d}",) for i in range(360)]
+    mock_cur.fetchone.side_effect = [
+        ("Khách lớn", 0.0, 0.0, "BIGGRP", "Nhóm lớn", 300000000.0, 0.0),
+        (350000000.0, 0.0),
+    ]
+
+    @contextmanager
+    def fake_cur(db_name=None):
+        yield mock_cur
+
+    with patch("app.repositories.debt_repo.get_db_cursor", side_effect=fake_cur):
+        summary = debt_repository.get_customer_debt_summary("KH0001")
+
+    assert summary.du_cuoi == 350000000.0
+    assert summary.is_over_limit is True
+    assert any("GL_Alert_ClosingAccount4CustomerGroup" in q for q, _ in executed)
+
+
+def test_save_voucher_blocks_group_over_limit_and_allows_shift_enter(sample_voucher_request):
+    """
+    save_voucher phải chặn khi tổng dư nợ nhóm >= Gioi_HanN (nêu rõ tên nhóm),
+    và cho phép lưu khi skip_debt_check=True (Shift+Enter).
+    """
+    from app.schemas.debt import CustomerDebtSummary
+
+    group_over = CustomerDebtSummary(
+        ma_dt="KD010",
+        ten_dt="Hoàng Quang Phức",
+        du_cuoi=418876994.0,
+        du_cuoi_kiem_tra=418876994.0,
+        gioi_han=300000000.0,
+        toi_han=0.0,
+        is_over_limit=True,
+        is_near_limit=False,
+        ma_nh_dt="PHUC",
+        ten_nh_dt="Khách hàng Phức Đà Nẵng",
+        is_group_limit=True,
+        status_message="Quá giới hạn nợ nhóm PHUC! (418,876,994 >= 300,000,000)",
+    )
+
+    req_normal = sample_voucher_request.model_copy(update={"ma_dt": "KD010", "skip_debt_check": False})
+    with patch.object(voucher_repository, "get_closing_date", return_value="2026-03-31"):
+        with patch("app.repositories.debt_repo.debt_repository.get_customer_debt_summary", return_value=group_over):
+            with pytest.raises(ValueError, match="nhóm PHUC.*hạn mức nợ nhóm"):
+                voucher_repository.save_voucher(req_normal, mode="M")
+
+    # Shift+Enter (skip_debt_check=True) -> bypasses group debt check
+    req_bypass = sample_voucher_request.model_copy(update={"ma_dt": "KD010", "skip_debt_check": True})
+    mock_conn = MagicMock()
+    mock_cur = MagicMock()
+    mock_cur.fetchone.side_effect = [(True,), (2000000.0, 1)]
+    with patch.object(voucher_repository, "generate_stt", return_value="S1000000000014763699"):
+        with patch.object(voucher_repository, "get_closing_date", return_value="2026-03-31"):
+            with patch("app.repositories.debt_repo.debt_repository.get_customer_debt_summary") as spy_debt:
+                with patch.object(voucher_repository, "check_duplicate_number", return_value=(False, "HD4081")):
+                    with patch("app.repositories.voucher_repo.get_db_transaction") as mock_tx:
+                        from contextlib import contextmanager
+
+                        @contextmanager
+                        def fake_tx(db_name=None):
+                            yield mock_conn, mock_cur
+                            mock_conn.commit()
+
+                        mock_tx.side_effect = fake_tx
+                        res = voucher_repository.save_voucher(req_bypass, mode="M")
+                        assert res.so_ct == "HD4081"
+                        spy_debt.assert_not_called()
+
+
+

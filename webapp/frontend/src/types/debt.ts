@@ -12,6 +12,9 @@ export interface DebtSummary {
   is_over_limit: boolean;
   is_near_limit: boolean;
   status_message: string;
+  ma_nh_dt?: string;
+  ten_nh_dt?: string;
+  is_group_limit?: boolean;
 }
 
 export interface DebtTransactionItem {

@@ -14,11 +14,13 @@ export function ensureGridRowVisible(tr: HTMLTableRowElement | null): void {
   const container = table?.parentElement;
   if (!table || !container) return;
   const thead = table.querySelector("thead");
+  const tfoot = table.querySelector("tfoot");
   const headerHeight = thead ? thead.getBoundingClientRect().height : 0;
+  const footerHeight = tfoot ? tfoot.getBoundingClientRect().height : 0;
   const cRect = container.getBoundingClientRect();
   const rRect = tr.getBoundingClientRect();
   const visibleTop = cRect.top + headerHeight;
-  const visibleBottom = cRect.top + container.clientHeight;
+  const visibleBottom = cRect.top + container.clientHeight - footerHeight;
   if (rRect.top < visibleTop) {
     container.scrollTop -= visibleTop - rRect.top;
   } else if (rRect.bottom > visibleBottom) {

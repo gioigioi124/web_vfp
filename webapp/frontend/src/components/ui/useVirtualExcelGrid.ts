@@ -191,16 +191,21 @@ export function useVirtualExcelGrid(options: UseVirtualExcelGridOptions) {
       }
 
       const thead = container.querySelector("thead");
+      const tfoot = container.querySelector("tfoot");
       const headerHeight = thead ? thead.getBoundingClientRect().height : 28;
+      const footerHeight = tfoot ? tfoot.getBoundingClientRect().height : 0;
       const rowTop = headerHeight + clamped * rowHeight;
       const rowBottom = rowTop + rowHeight;
       const visibleTop = container.scrollTop + headerHeight;
-      const visibleBottom = container.scrollTop + container.clientHeight;
+      const visibleBottom = container.scrollTop + container.clientHeight - footerHeight;
 
       if (rowTop < visibleTop) {
         container.scrollTop = Math.max(0, rowTop - headerHeight);
       } else if (rowBottom > visibleBottom) {
-        container.scrollTop = Math.max(0, rowBottom - container.clientHeight);
+        container.scrollTop = Math.max(
+          0,
+          rowBottom - (container.clientHeight - footerHeight),
+        );
       }
       syncScrollMetrics();
     },

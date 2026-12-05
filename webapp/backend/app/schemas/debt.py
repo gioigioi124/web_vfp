@@ -16,6 +16,9 @@ class CustomerDebtSummary(BaseModel):
     is_over_limit: bool = False
     is_near_limit: bool = False
     status_message: str = "Trong hạn mức"
+    ma_nh_dt: str = ""
+    ten_nh_dt: str = ""
+    is_group_limit: bool = False
 
 class DebtTransaction(BaseModel):
     ngay_ct: str
